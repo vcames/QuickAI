@@ -85,3 +85,9 @@ This project includes a GitHub Actions workflow (`.github/workflows/build-and-si
 1. Build the release, setup, and update packages on an Ubuntu runner.
 2. Submit the installer executable to **SignPath** for open-source code signing.
 3. Publish the signed artifacts to the GitHub Actions artifacts list (or GitHub Releases, if configured).
+
+### 7. Screenshots
+![Screenshot](Screenshots/s1.png)
+![Screenshot](Screenshots/s2.png)
+![Screenshot](Screenshots/s3.png)
+![Screenshot](Screenshots/s4.png)
