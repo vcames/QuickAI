@@ -1,0 +1,8 @@
+<Application x:Class="QuickAI.App"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             StartupUri="MainWindow.xaml">
+    <!-- Application-wide resources are defined here when needed. -->
+    <Application.Resources>
+    </Application.Resources>
+</Application>

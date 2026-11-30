@@ -1,0 +1,24 @@
+# 敏感配置 (必须排除！)
+appsettings.json
+
+# 3D 模型资产 (纯工具模式，不上传)
+*.vrm
+
+# 构建产物与临时文件
+bin/
+obj/
+dist/
+*.pdb
+*.user
+*.suo
+.dsh-backup/
+
+# Python 虚拟环境与缓存
+__pycache__/
+*.pyc
+.venv/
+
+# VS Code 设置
+.vscode/
+
+scripts/ps.txt

@@ -1,0 +1,72 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <ApplicationIcon>icon.ico</ApplicationIcon>
+    <!-- Version is read at runtime by the updater to compare against the manifest. -->
+    <Version>3.38.2</Version>
+  </PropertyGroup>
+  <!-- The standalone updater lives in its own project; keep its sources out of this one. -->
+  <ItemGroup>
+    <Compile Remove="QuickAI.Updater\**" />
+    <None Remove="QuickAI.Updater\**" />
+    <Page Remove="QuickAI.Updater\**" />
+  </ItemGroup>
+    <ItemGroup>
+    <Compile Remove="QuickAI.Setup\**" />
+    <None Remove="QuickAI.Setup\**" />
+    <Page Remove="QuickAI.Setup\\**" />
+  </ItemGroup>
+  <!-- Application dependencies for storage, document handling, configuration, and WebView integration. -->
+  <ItemGroup>
+    <Resource Include="icon.ico" />
+    <PackageReference Include="Microsoft.Data.Sqlite" Version="8.0.0" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.2592.51" />
+    <PackageReference Include="DocumentFormat.OpenXml" Version="3.0.1" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Json" Version="8.0.0" />
+  </ItemGroup>
+  <!-- Copy runtime web assets beside the application output. -->
+  <ItemGroup>
+    <None Update="appsettings.json">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="index.html">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="marked.min.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="highlight.min.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="github.min.css">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="katex.min.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="auto-render.min.js">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+    <None Update="katex.min.css">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </None>
+  </ItemGroup>
+  <!-- Include the avatar model and its supporting runtime libraries. -->
+  <ItemGroup>
+  <None Update="model.vrm">
+    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+  </None>
+  <None Update="libs\**\*">
+    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+  </None>
+  <!-- KaTeX font files referenced by katex.min.css; without them math falls back to system fonts. -->
+  <None Update="fonts\**\*">
+    <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+  </None>
+</ItemGroup>
+</Project>

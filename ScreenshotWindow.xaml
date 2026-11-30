@@ -1,0 +1,12 @@
+<Window x:Class="QuickAI.ScreenshotWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Screenshot" WindowState="Maximized" WindowStyle="None" 
+        Topmost="True" Background="Transparent" AllowsTransparency="True"
+        Cursor="Cross">
+    <!-- Full-screen overlay captures the user's drag selection. -->
+    <Canvas x:Name="RootCanvas" Background="#33000000" 
+            MouseLeftButtonDown="Canvas_MouseLeftButtonDown" 
+            MouseMove="Canvas_MouseMove" 
+            MouseLeftButtonUp="Canvas_MouseLeftButtonUp"/>
+</Window>

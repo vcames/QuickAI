@@ -1,0 +1,81 @@
+<Window x:Class="QuickAI.HelpWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="Quick AI Help" Height="500" Width="490" 
+        WindowStartupLocation="CenterOwner" ResizeMode="NoResize"
+        Background="#F3F4F6" Icon="icon.ico">
+    <Grid Margin="15">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*"/>
+            <RowDefinition Height="Auto"/>
+        </Grid.RowDefinitions>
+        <!-- Display help content independently from the settings actions below. -->
+        <TextBox Grid.Row="0" 
+                 x:Name="HelpText"
+                 IsReadOnly="True" 
+                 TextWrapping="Wrap" 
+                 VerticalScrollBarVisibility="Auto"
+                 Background="#FFFFFF"
+                 BorderBrush="#E5E7EB"
+                 BorderThickness="1"
+                 Padding="12"
+                 FontSize="12"
+                 FontFamily="Segoe UI"
+                 Foreground="#374151"/>
+        <!-- Two rows of five equal slots. Row 1: Agent, Memory, Price, Tokens, Apply.
+             Row 2: (empty), Config, Reset, Guide, Cancel. The leading empty slot is intentional
+             so the two rows share one column grid. -->
+        <UniformGrid Grid.Row="1" Rows="2" Columns="5" Margin="0,12,0,0">
+            <Button Content="🤖 Agent" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="AgentPermissions_Click" 
+                    Background="#F59E0B" Foreground="White" FontWeight="Bold"
+                    ToolTip="Manage AI Agent Permissions &amp; Tools"/>
+            <Button Content="🧠 Memory" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="RagSettings_Click" 
+                    Background="#8B5CF6" Foreground="White" FontWeight="Bold"
+                    ToolTip="Manage AI Memory (RAG)"/>
+            <Button Content="🏷️ Price" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="Price_Click" 
+                    Background="#EC4899" Foreground="White" FontWeight="Bold"
+                    ToolTip="Configure per-model token prices"/>
+            <Button Content="📊 Tokens" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="TokenUsage_Click" 
+                    Background="#10B981" Foreground="White" FontWeight="Bold"
+                    ToolTip="View Token Usage Statistics"/>
+            <Button Content="Apply" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="Apply_Click" 
+                    Background="#3B82F6" Foreground="White" FontWeight="Bold"/>
+
+            <!-- Row 2, column 1: check for a new release. -->
+            <Button Content="⬆️ Update" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="Update_Click" 
+                    Background="#06B6D4" Foreground="White" FontWeight="Bold"
+                    ToolTip="Check for and download QuickAI updates"/>
+            <Button Content="⚙️ Config" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="Config_Click" 
+                    Background="#3B82F6" Foreground="White" FontWeight="Bold"
+                    ToolTip="Manage Model Configurations"/>
+            <Button Content="🔄 Reset" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="ResetSession_Click" 
+                    Background="#F59E0B" Foreground="White" FontWeight="Bold"
+                    ToolTip="Auto-save current session and clear the chat window"/>
+            <Button Content="🚀 Guide" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="ShowWelcomeGuide_Click" 
+                    Background="#8B5CF6" Foreground="White" FontWeight="Bold"
+                    ToolTip="Save current session and show Welcome Guide"/>
+            <Button Content="Cancel" 
+                    Width="80" Height="28" Margin="4,3"
+                    Click="Cancel_Click" 
+                    Background="#E5E7EB" Foreground="#374151"/>
+        </UniformGrid>
+    </Grid>
+</Window>

@@ -1,0 +1,2513 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>Quick AI Chat</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="katex.min.css">
+    <link rel="stylesheet" href="github.min.css">
+    <style>
+        /* Base layout, chat messages, and rendered code. */
+        html, body { height: 100%; margin: 0; padding: 0; overflow: hidden; }
+        body {
+            background-color: #FAFAFA;
+            color: #1F2937;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            font-size: 14px;
+            line-height: 1.4;
+        }
+        #chat-container {
+            height: 100%;
+            overflow-y: auto;
+            padding: 10px;
+            box-sizing: border-box;
+        }
+        .message { margin-bottom: 12px; }
+        .role-user { color: #2563EB; font-weight: bold; font-size: 14px; margin-bottom: 4px; display: block; }
+        .role-ai { color: #059669; font-weight: bold; font-size: 14px; margin-bottom: 4px; display: block; }
+        p { margin: 4px 0; }
+        ul, ol { padding-left: 20px; margin: 6px 0; }
+        li { margin-bottom: 2px; }
+        blockquote { border-left: 3px solid #059669; padding-left: 10px; color: #4B5563; margin: 8px 0; background: #F3F4F6; padding: 8px; border-radius: 3px; }
+        hr { border: 0; border-top: 1px solid #E5E7EB; margin: 12px 0; }
+        pre { 
+            position: relative; 
+            background: #F3F4F6; 
+            padding: 8px 12px; 
+            border-radius: 4px; 
+            overflow-x: auto; 
+            margin: 8px 0;
+            border: 1px solid #E5E7EB;
+        }
+        code { font-family: Consolas, 'Courier New', monospace; font-size: 13px; }
+        p code, li code { background: #F3F4F6; padding: 1px 4px; border-radius: 3px; color: #DC2626; }
+        .copy-code-btn {
+            position: absolute;
+            top: 6px;
+            right: 6px;
+            padding: 4px 8px;
+            font-size: 11px;
+            color: #6B7280;
+            background: rgba(255, 255, 255, 0.85);
+            border: 1px solid #D1D5DB;
+            border-radius: 4px;
+            cursor: pointer;
+            opacity: 0; 
+            transition: opacity 0.2s, background 0.2s, color 0.2s, border-color 0.2s;
+            z-index: 10;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+        }
+        pre:hover .copy-code-btn {
+            opacity: 1;
+        }
+        .copy-code-btn:hover {
+            background: #E5E7EB;
+            color: #1F2937;
+        }
+        .copy-code-btn.copied {
+            color: #059669;
+            border-color: #059669;
+            background: #D1FAE5;
+            opacity: 1;
+        }
+        #diag-warning {
+            background: #FEE2E2; color: #991B1B; border: 1px solid #FCA5A5;
+            padding: 10px; border-radius: 4px; margin-bottom: 15px; font-size: 13px;
+            display: none;
+        }
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: #D1D5DB; border-radius: 3px; }
+        ::-webkit-scrollbar-thumb:hover { background: #9CA3AF; }
+        #transcript-box {
+            display: none !important;
+        }
+        /* VRM viewport and status layer. */
+        #digital-human-face { 
+            display: none; 
+            position: absolute; 
+            top: 0; left: 0; right: 0; bottom: 0;
+            width: 100%; height: 100%;
+            z-index: 5; 
+            pointer-events: none; 
+        }
+        #face-scaler {
+            display: block;
+            width: 100%; 
+            height: 100%;
+        }
+        #vrm-viewport {
+            width: 100%; 
+            height: 100%;
+            position: relative;
+        }
+        #vrm-viewport.ik-active {
+            pointer-events: auto;
+            cursor: crosshair !important;
+        }
+        #vrm-viewport canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+            background: transparent !important;
+        }
+        #vrm-status {
+            position: absolute; left: 50%; bottom: 20px; transform: translateX(-50%);
+            font-size: 12px; color: #6B7280; background: rgba(255,255,255,0.85);
+            border-radius: 4px; padding: 4px 10px; pointer-events: none; z-index: 20;
+        }
+        #vrm-status.error { color: #DC2626; }
+        /* Dark theme overrides for shared chat elements. */
+        body.dark-theme {
+            background-color: #222222 !important;
+            color: #FFFFFF !important;
+        }
+        body.dark-theme #chat-container {
+            background-color: transparent !important; 
+        }
+        body.dark-theme pre {
+            background-color: #222222 !important;
+            color: #FFFFFF !important;
+            border-color: #333333 !important;
+        }
+        body.dark-theme code {
+            background-color: #222222 !important;
+            color: #FFFFFF !important;
+        }
+        body.dark-theme p code, 
+        body.dark-theme li code {
+            background-color: #333333 !important;
+            color: #FF8888 !important; 
+        }
+        body.dark-theme ::-webkit-scrollbar-track { background: #222222 !important; }
+        body.dark-theme ::-webkit-scrollbar-thumb { background: #444444 !important; }
+        body.dark-theme ::-webkit-scrollbar-thumb:hover { background: #555555 !important; }
+        /* Speech bubble and close-button appearance. */
+        #speech-bubble {
+            position: absolute;
+            background: linear-gradient(135deg, #4f46e5 0%, #7c3aed 100%);
+            color: #FFFFFF;
+            text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+            padding: 12px 24px 12px 16px; 
+            border-radius: 12px;
+            font-size: 13px;
+            line-height: 1.5;
+            box-shadow: 0 4px 15px rgba(79, 70, 229, 0.4);
+            pointer-events: none; 
+            opacity: 0;
+            transform: translateX(-10px) scale(0.9);
+            transition: opacity 0.3s ease, transform 0.3s ease;
+            z-index: 100;
+            max-width: 260px;
+            min-height: 80px; 
+            width: max-content; 
+            text-align: left; 
+            white-space: pre-wrap;
+            display: flex;
+            align-items: center;
+        }
+        #speech-bubble.show {
+            opacity: 1;
+            transform: translateX(0) scale(1);
+        }
+        body.dark-theme #speech-bubble {
+            background: linear-gradient(135deg, #06b6d4 0%, #3b82f6 100%);
+            box-shadow: 0 4px 15px rgba(59, 130, 246, 0.4);
+        }
+        #speech-bubble.tail-right::after {
+            content: ''; position: absolute; top: 50%; right: -8px; transform: translateY(-50%);
+            width: 0; height: 0;
+            border-top: 8px solid transparent; border-bottom: 8px solid transparent;
+            border-left: 8px solid #7c3aed;
+        }
+        body.dark-theme #speech-bubble.tail-right::after {
+            border-left-color: #3b82f6;
+        }
+        /* Full-screen rendering progress overlay. */
+        #render-overlay {
+            display: none; 
+            position: fixed;
+            top: 0; left: 0; right: 0; bottom: 0;
+            background: rgba(255, 255, 255, 0.9);
+            z-index: 9999;
+            justify-content: center;
+            align-items: center;
+            flex-direction: column;
+            font-size: 16px;
+            color: #059669;
+            font-weight: bold;
+            backdrop-filter: blur(3px);
+        }
+        body.dark-theme #render-overlay {
+            background: rgba(34, 34, 34, 0.9);
+            color: #10B981;
+        }
+        #render-overlay .spinner {
+            width: 40px; height: 40px;
+            border: 4px solid #E5E7EB;
+            border-top: 4px solid #059669;
+            border-radius: 50%;
+            animation: spin 1s linear infinite;
+            margin-bottom: 15px;
+        }
+        body.dark-theme #render-overlay .spinner {
+            border-color: #333;
+            border-top-color: #10B981;
+        }
+        @keyframes spin {
+            0% { transform: rotate(0deg); }
+            100% { transform: rotate(360deg); }
+        }
+        /* RAG references and their dark theme variants. */
+        .rag-references {
+            margin-top: 12px;
+            border-top: 1px dashed #E5E7EB;
+            padding-top: 8px;
+        }
+        .rag-references summary {
+            cursor: pointer;
+            font-size: 11px;
+            color: #6B7280;
+            font-style: italic;
+            user-select: none;
+            outline: none;
+            padding: 2px 0;
+        }
+        .rag-references summary:hover {
+            color: #3B82F6;
+        }
+        .rag-references summary::marker {
+            color: #9CA3AF;
+        }
+        .rag-ref-item {
+            background: #F9FAFB;
+            border-left: 3px solid #10B981;
+            padding: 6px 10px;
+            margin: 6px 0;
+            border-radius: 0 4px 4px 0;
+            font-size: 11px;
+            color: #4B5563;
+            line-height: 1.5;
+        }
+        .rag-ref-item .rag-ref-meta {
+            font-size: 10px;
+            color: #9CA3AF;
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .rag-ref-item .rag-ref-meta .rag-ref-file {
+            color: #059669;
+            font-weight: 500;
+        }
+        .rag-ref-item .rag-ref-content {
+            word-break: break-word;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            font-size: 12px;
+            color: #4B5563;
+            line-height: 1.5;
+        }
+        .rag-ref-item .rag-ref-content p {
+            margin: 4px 0;
+        }
+        .rag-ref-item .rag-ref-content ul, 
+        .rag-ref-item .rag-ref-content ol {
+            padding-left: 20px;
+            margin: 4px 0;
+        }
+        .rag-ref-item .rag-ref-content code {
+            background: #E5E7EB;
+            padding: 1px 4px;
+            border-radius: 3px;
+            font-family: Consolas, 'Courier New', monospace;
+            font-size: 11px;
+            color: #DC2626;
+        }
+        .rag-ref-item .rag-ref-content pre {
+            background: #F3F4F6;
+            padding: 6px 8px;
+            border-radius: 4px;
+            overflow-x: auto;
+            margin: 6px 0;
+            border: 1px solid #E5E7EB;
+        }
+        .rag-ref-item .rag-ref-content pre code {
+            background: transparent;
+            color: #1F2937;
+            padding: 0;
+        }
+        body.dark-theme .rag-references {
+            border-top-color: #374151 !important;
+        }
+        body.dark-theme .rag-references summary {
+            color: #9CA3AF !important;
+        }
+        body.dark-theme .rag-references summary:hover {
+            color: #60A5FA !important;
+        }
+        body.dark-theme .rag-ref-item {
+            background: #111827 !important; 
+            border-left-color: #10B981 !important;
+            color: #F3F4F6 !important;      
+        }
+        body.dark-theme .rag-ref-item .rag-ref-content {
+            color: #E5E7EB !important;
+        }
+        body.dark-theme .rag-ref-item .rag-ref-meta {
+            color: #9CA3AF !important;
+        }
+        body.dark-theme .rag-ref-item .rag-ref-meta .rag-ref-file {
+            color: #34D399 !important;
+        }
+        body.dark-theme .rag-ref-item .rag-ref-content code {
+            background: #374151 !important;
+            color: #FF9999 !important;
+        }
+        body.dark-theme .rag-ref-item .rag-ref-content pre {
+            background: #1F2937 !important;
+            border-color: #4B5563 !important;
+        }
+        body.dark-theme .rag-ref-item .rag-ref-content pre code {
+            color: #F9FAFB !important;
+        }
+        /* 🌟 Core Addition: Web Search References Styling */
+        .web-search-references {
+            margin-top: 12px;
+            border-top: 1px dashed #E5E7EB;
+            padding-top: 8px;
+        }
+        .web-search-references summary {
+            cursor: pointer;
+            font-size: 11px;
+            color: #6B7280;
+            font-style: italic;
+            user-select: none;
+            outline: none;
+            padding: 2px 0;
+        }
+        .web-search-references summary:hover {
+            color: #3B82F6;
+        }
+        .web-search-references summary::marker {
+            color: #9CA3AF;
+        }
+        .web-search-item {
+            background: #F9FAFB;
+            border-left: 3px solid #3B82F6; /* Blue accent for web search */
+            padding: 6px 10px;
+            margin: 6px 0;
+            border-radius: 0 4px 4px 0;
+            font-size: 11px;
+            color: #4B5563;
+            line-height: 1.5;
+        }
+        .web-search-item .web-search-meta {
+            font-size: 10px;
+            color: #9CA3AF;
+            margin-bottom: 4px;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        .web-search-item .web-search-title {
+            color: #2563EB;
+            font-weight: 600;
+            text-decoration: none;
+        }
+        .web-search-item .web-search-title:hover {
+            text-decoration: underline;
+        }
+        .web-search-item .web-search-snippet {
+            word-break: break-word;
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            font-size: 12px;
+            color: #4B5563;
+            line-height: 1.5;
+            margin-top: 4px;
+        }
+        body.dark-theme .web-search-item {
+            background: #111827 !important;
+            border-left-color: #3B82F6 !important;
+            color: #F3F4F6 !important;
+        }
+        body.dark-theme .web-search-item .web-search-title {
+            color: #60A5FA !important;
+        }
+        body.dark-theme .web-search-item .web-search-snippet {
+            color: #E5E7EB !important;
+        }
+        /* Agent tool and reasoning status cards. */
+        .agent-step {
+            background: #f0f9ff;
+            border-left: 3px solid #3b82f6;
+            padding: 8px 12px;
+            margin: 8px 0;
+            border-radius: 4px;
+            font-size: 13px;
+            color: #1e3a8a;
+            font-family: 'Consolas', 'Courier New', monospace;
+            line-height: 1.5;
+            word-break: break-all;        
+            overflow-wrap: break-word;    
+            white-space: pre-wrap;        
+            max-width: 100%;              
+            box-sizing: border-box;       
+            overflow-x: hidden;           
+        }
+        .agent-step code {
+            word-break: break-all;
+            overflow-wrap: break-word;
+            white-space: pre-wrap;
+            display: inline-block;
+            max-width: 100%;
+        }
+        body.dark-theme .agent-step {
+            background: #1e293b !important;
+            color: #93c5fd !important;
+            border-left-color: #60a5fa !important;
+        }
+        /* Welcome guidance and token usage cards. */
+        .welcome-card {
+            text-align: left; 
+            margin: 20px 10px; 
+            background: linear-gradient(135deg, #f0f9ff 0%, #e0f2fe 100%); 
+            padding: 24px; 
+            border-radius: 12px; 
+            border-left: 5px solid #0ea5e9; 
+            box-shadow: 0 4px 12px rgba(14, 165, 233, 0.15);
+            font-family: 'Segoe UI', 'Microsoft YaHei', sans-serif;
+            color: #334155;
+        }
+        .welcome-card h1, .welcome-card h2, .welcome-card h3 { color: #0369a1; margin-top: 16px; margin-bottom: 8px; }
+        .welcome-card ul, .welcome-card ol { padding-left: 24px; line-height: 1.7; color: #334155; }
+        .welcome-card blockquote { background: rgba(14, 165, 233, 0.1); border-left: 4px solid #0ea5e9; padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 16px 0 0 0; }
+        body.dark-theme .welcome-card {
+            background: linear-gradient(135deg, #1e293b 0%, #0f172a 100%);
+            border-left-color: #38bdf8;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3);
+            color: #cbd5e1;
+        }
+        body.dark-theme .welcome-card h1, body.dark-theme .welcome-card h2, body.dark-theme .welcome-card h3 { color: #38bdf8; }
+        body.dark-theme .welcome-card ul, body.dark-theme .welcome-card ol { color: #cbd5e1; }
+        body.dark-theme .welcome-card blockquote { background: rgba(56, 189, 248, 0.1); border-left-color: #38bdf8; }
+        .token-stats {
+            margin-top: 12px; padding: 8px 12px; background: #F3F4F6; 
+            border-radius: 6px; font-size: 11px; color: #6B7280; 
+            display: flex; gap: 16px; align-items: center; border: 1px solid #E5E7EB;
+        }
+        body.dark-theme .token-stats {
+            background: #1F2937;
+            color: #9CA3AF;
+            border-color: #374151;
+        }
+        .msg-content .model-badge {
+            margin-top: 8px !important;
+            padding: 0 !important;
+            background-color: transparent !important;
+            color: #9CA3AF !important; 
+            border: none !important;
+            border-radius: 4px !important;
+            font-size: 11px !important;
+            font-weight: 400 !important;
+            display: flex !important;
+            justify-content: flex-end !important; 
+            align-items: center !important;
+            gap: 4px !important;
+            width: 100% !important;
+            transition: color 0.2s ease !important;
+        }
+
+        .msg-content .model-badge span {
+            color: #9CA3AF !important;
+        }
+
+        .msg-content .model-badge:hover {
+            color: #6B7280 !important; 
+        }
+        
+        .msg-content .model-badge:hover span {
+            color: #6B7280 !important;
+        }
+
+        body.dark-theme .msg-content .model-badge,
+        body.dark-theme .msg-content .model-badge span {
+            color: #6B7280 !important;
+        }
+        
+        body.dark-theme .msg-content .model-badge:hover,
+        body.dark-theme .msg-content .model-badge:hover span {
+            color: #9CA3AF !important;
+        }
+        /* Text emitted before a tool call: kept for context but visually demoted. */
+        .message.preamble .msg-content { color: #9CA3AF !important; font-size: 12px; }
+        body.dark-theme .message.preamble .msg-content { color: #6B7280 !important; }
+        /* Fold-out list of the tool calls recorded for one assistant turn. */
+        .tool-trace { margin-top: 10px; border: 1px solid #E5E7EB; border-radius: 6px; background: #FAFAFA; font-size: 11px; overflow: hidden; }
+        .tool-trace summary { cursor: pointer; padding: 6px 10px; color: #6B7280; font-weight: 600; user-select: none; }
+        .tool-trace .tool-row { padding: 6px 10px; border-top: 1px dashed #E5E7EB; }
+        .tool-trace .tool-head { color: #374151; font-weight: 700; }
+        .tool-trace .tool-name { color: #2563EB; }
+        .tool-trace .tool-args code { color: #6B7280; word-break: break-all; }
+        .tool-trace pre { margin: 4px 0 0; padding: 6px; background: #F3F4F6; border-radius: 4px; white-space: pre-wrap; word-break: break-all; max-height: 220px; overflow: auto; font-size: 11px; }
+        body.dark-theme .tool-trace { background: #111827; border-color: #374151; }
+        body.dark-theme .tool-trace .tool-row { border-top-color: #374151; }
+        body.dark-theme .tool-trace .tool-head { color: #D1D5DB; }
+        body.dark-theme .tool-trace .tool-name { color: #60A5FA; }
+        body.dark-theme .tool-trace pre { background: #1F2937; color: #D1D5DB; }
+    </style>
+</head>
+<body>
+    <!-- Progress overlay shown while saved conversations are rendered. -->
+    <div id="render-overlay">
+        <div class="spinner"></div>
+        <div id="render-text">Rendering history & LaTeX... Please wait.</div>
+    </div>
+    <div id="diag-warning"></div>
+    <div id="transcript-box"><span id="transcript-text">🎙️ Listening...</span></div>
+    <!-- VRM viewport, status label, and speech bubble. -->
+    <div id="digital-human-face">
+        <div id="face-scaler">
+            <div id="vrm-viewport"></div>
+            <div id="speech-bubble">
+                <span id="speech-bubble-text"></span>
+            </div>
+        </div>
+        <div id="vrm-status">Loading VRM…</div>
+    </div>
+    <div id="chat-container"></div>
+    <script src="marked.min.js"></script>
+    <script src="highlight.min.js"></script>
+    <script src="katex.min.js"></script>
+    <script src="auto-render.min.js"></script>
+    <script>
+        // Shared chat state and host audio-capture resources.
+        const container = document.getElementById('chat-container');
+        const diagBox = document.getElementById('diag-warning');
+        let currentAiContentSpan = null;
+        let currentRawText = "";
+        let messageCounter = 0;
+        let currentVoiceMode = "text";
+        let playAudioContext = null; 
+        let nextStartTime = 0; 
+        let audioContext;
+        let mediaStream;
+        let scriptProcessor;
+        let isRecording = false;
+        let isMuted = false; 
+        let currentTranscript = ""; 
+        let currentTurnState = 'idle'; 
+        // Shared helpers used by chat message rendering.
+        function parseMarkdown(text) {
+            if (typeof marked === 'undefined' || typeof marked.parse !== 'function') {
+                return String(text).replace(/\n/g, '<br>');
+            }
+            const mathBlocks = [];
+            let safeText = text;
+            const protectMath = (formula, isBlock) => {
+                mathBlocks.push({ protected: formula.replace(/\\/g, "⟊"), isBlock });
+                return `⟦MATH_${mathBlocks.length - 1}⟧`;
+            };
+            safeText = safeText.replace(/\$\$([\s\S]*?)\$\$/g, (m, p1) => protectMath(p1, true));
+            safeText = safeText.replace(/\\{1,2}\[([\s\S]*?)\\{1,2}\]/g, (m, p1) => protectMath(p1, true));
+            safeText = safeText.replace(/\\{1,2}\(([\s\S]*?)\\{1,2}\)/g, (m, p1) => protectMath(p1, false));
+            safeText = safeText.replace(/\$([^\$\n]+?)\$/g, (m, p1) => protectMath(p1, false));
+            safeText = safeText.replace(/(\$\$[\s\S]*|\\{1,2}\[[\s\S]*|\\{1,2}\([\s\S]*)$/g, (m) => m.replace(/\\/g, "⟊"));
+            let html = marked.parse(safeText, { breaks: true, gfm: true });
+            mathBlocks.forEach((block, index) => {
+                const restored = block.protected.replace(/⟊/g, "\\");
+                html = html.split(`⟦MATH_${index}⟧`).join(block.isBlock ? `$$${restored}$$` : `$${restored}$`);
+            });
+            return html.replace(/⟊/g, "\\");
+        }
+        function scrollToBottom() { container.scrollTop = container.scrollHeight; }
+        // Add copy controls to rendered code blocks without duplicating them.
+        function enhanceCodeBlocks(targetElement) {
+            if (!targetElement) return;
+            const preBlocks = targetElement.querySelectorAll('pre');
+            preBlocks.forEach(pre => {
+                if (pre.querySelector('.copy-code-btn')) return;
+                const btn = document.createElement('button');
+                btn.className = 'copy-code-btn';
+                btn.textContent = 'Copy';
+                btn.addEventListener('click', async () => {
+                    const codeElement = pre.querySelector('code');
+                    const textToCopy = codeElement ? codeElement.innerText : pre.innerText;
+                    try {
+                        await navigator.clipboard.writeText(textToCopy);
+                        btn.textContent = 'Copied!';
+                        btn.classList.add('copied');
+                        setTimeout(() => {
+                            btn.textContent = 'Copy';
+                            btn.classList.remove('copied');
+                        }, 2000);
+                    } catch (err) {
+                        console.error('Failed to copy code:', err);
+                        btn.textContent = 'Failed';
+                        setTimeout(() => { btn.textContent = 'Copy'; }, 2000);
+                    }
+                });
+                pre.appendChild(btn);
+            });
+        }
+        // User message creation and streaming updates.
+        window.startNewUserMessage = () => {
+            if (currentTurnState === 'user') return; 
+            currentTurnState = 'user';
+            const div = document.createElement('div');
+            div.className = 'message';
+            div.innerHTML = `<span class="role-user">👤 You</span><div class="msg-content" data-raw-text="" data-is-voice="true"></div>`;
+            container.appendChild(div);
+            scrollToBottom();
+        };
+        window.appendLastUserMessage = (text) => {
+            if (currentTurnState !== 'user') startNewUserMessage();
+            const messages = container.querySelectorAll('.message');
+            let lastUserMsg = null;
+            for (let i = messages.length - 1; i >= 0; i--) {
+                if (messages[i].querySelector('.role-user')) { lastUserMsg = messages[i]; break; }
+            }
+            if (lastUserMsg) {
+                const contentDiv = lastUserMsg.querySelector('.msg-content');
+                let rawText = contentDiv.dataset.rawText || "";
+                rawText += text;
+                contentDiv.dataset.rawText = rawText;
+                const isVoice = contentDiv.dataset.isVoice === "true";
+                contentDiv.innerHTML = parseMarkdown(isVoice ? "(Voice)\n" + rawText : rawText);
+                enhanceCodeBlocks(contentDiv);
+            } else {
+                const div = document.createElement('div');
+                div.className = 'message';
+                div.innerHTML = `<span class="role-user">👤 You</span><div class="msg-content" data-raw-text="${text}" data-is-voice="true">${parseMarkdown("(Voice)\n" + text)}</div>`;
+                container.appendChild(div);
+                enhanceCodeBlocks(div);
+            }
+            scrollToBottom();
+        };
+        window.updateLastUserMessage = (text) => {
+            const messages = container.querySelectorAll('.message');
+            let lastUserMsg = null;
+            for (let i = messages.length - 1; i >= 0; i--) {
+                if (messages[i].querySelector('.role-user')) { lastUserMsg = messages[i]; break; }
+            }
+            if (lastUserMsg) {
+                const contentDiv = lastUserMsg.querySelector('.msg-content');
+                contentDiv.dataset.rawText = text;
+                const isVoice = contentDiv.dataset.isVoice === "true";
+                contentDiv.innerHTML = parseMarkdown(isVoice ? "(Voice)\n" + text : text);
+                enhanceCodeBlocks(contentDiv);
+            }
+            scrollToBottom();
+        };
+        window.addUserMessage = (text) => {
+            currentTurnState = 'user';
+            const div = document.createElement('div'); 
+            div.className = 'message';
+            div.innerHTML = `<span class="role-user">👤 You</span><div class="msg-content" data-raw-text="${text}">${parseMarkdown(typeof text === 'string' ? text : String(text))}</div>`;
+            container.appendChild(div); 
+            enhanceCodeBlocks(div);
+            scrollToBottom();
+        };
+        // AI response rendering and attached RAG/token metadata.
+        window.startAiMessage = () => {
+            currentTurnState = 'ai'; 
+            // Reuse a trailing empty bubble so a tool round that produced no text does not
+            // leave an empty message behind.
+            const tail = getLastAiMessage();
+            if (tail) {
+                const tailContent = tail.querySelector('.msg-content');
+                if (tailContent && !(tailContent.dataset.rawText || '')) {
+                    scrollToBottom();
+                    return;
+                }
+            }
+            const div = document.createElement('div');
+            div.className = 'message';
+            div.innerHTML = `<span class="role-ai">🤖 AI</span><div class="msg-content" data-raw-text="" data-is-voice="false"></div>`;
+            container.appendChild(div);
+            scrollToBottom();
+        };
+        function renderRagReferences(contentDiv, ragReferences) {
+            if (!ragReferences || !Array.isArray(ragReferences) || ragReferences.length === 0) return;
+            if (contentDiv.querySelector('.rag-references')) return;
+            const refsDiv = document.createElement('div');
+            refsDiv.className = 'rag-references';
+            let itemsHtml = '';
+            ragReferences.forEach((ref, idx) => {
+                const safeFile = ref.fileName.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const renderedContent = parseMarkdown(ref.content);
+                itemsHtml += `
+                    <div class="rag-ref-item">
+                        <div class="rag-ref-meta">
+                            <span class="rag-ref-file">📄 ${safeFile}</span>
+                            <span>🕒 ${ref.date}</span>
+                        </div>
+                        <div class="rag-ref-content" id="rag-ref-content-${idx}">${renderedContent}</div>
+                    </div>
+                `;
+            });
+            refsDiv.innerHTML = `
+                <details>
+                   <summary>📚 Referenced ${ragReferences.length} related history record(s) (click to expand)</summary>
+                    ${itemsHtml}
+                </details>
+            `;
+            contentDiv.appendChild(refsDiv);
+            ragReferences.forEach((ref, idx) => {
+                const refElement = document.getElementById(`rag-ref-content-${idx}`);
+                if (refElement && typeof renderMathInElement === 'function') {
+                    renderMathInElement(refElement, { 
+                        delimiters: [
+                            {left: '$$', right: '$$', display: true}, 
+                            {left: '$', right: '$', display: false}
+                        ], 
+                        throwOnError: false 
+                    });
+                }
+            });
+        }
+        // 🌟 Core Addition: Render Web Search Results
+        function renderWebSearchResults(contentDiv, searchResults) {
+            if (!searchResults || !Array.isArray(searchResults) || searchResults.length === 0) return;
+            if (contentDiv.querySelector('.web-search-references')) return;
+
+            const refsDiv = document.createElement('div');
+            refsDiv.className = 'web-search-references';
+            
+            let itemsHtml = '';
+            searchResults.forEach((ref, idx) => {
+                const safeTitle = (ref.title || "No Title").replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const safeUrl = ref.url || "#";
+                const safeSnippet = (ref.snippet || "No summary available.").replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
+                const safeDate = ref.date || "Unknown Date";
+                
+                itemsHtml += `
+                    <div class="web-search-item">
+                        <div class="web-search-meta">
+                            <a href="${safeUrl}" target="_blank" class="web-search-title">🌐 ${safeTitle}</a>
+                            <span>🕒 ${safeDate}</span>
+                        </div>
+                        <div class="web-search-snippet">${safeSnippet}</div>
+                    </div>
+                `;
+            });
+            
+            refsDiv.innerHTML = `
+                <details open>
+                    <summary>🌐 Searched the web: ${searchResults.length} result(s) found (click to collapse)</summary>
+                    ${itemsHtml}
+                </details>
+            `;
+            
+            contentDiv.appendChild(refsDiv);
+        }
+        function renderTokenStats(contentDiv, tokenStats) {
+            if (!tokenStats) return;
+            if (contentDiv.querySelector('.token-stats')) return;
+            const statsDiv = document.createElement('div');
+            statsDiv.className = 'token-stats';
+            // "source" is "api" when the provider reported the counts, "estimated" otherwise.
+            const estimated = tokenStats.source && tokenStats.source !== 'api';
+            const label = estimated ? 'Estimated Tokens:' : 'Tokens:';
+            const costValue = (typeof tokenStats.cost === 'number') ? tokenStats.cost : 0;
+            const currency = tokenStats.currency || '';
+            const costText = costValue > 0 ? costValue.toFixed(4) : '0';
+            const costColor = costValue > 0 ? '#F59E0B' : '#9CA3AF';
+            statsDiv.innerHTML = `
+                <span>📊 <strong>${label}</strong></span>
+                <span>Input: <strong style="color:#3B82F6">${tokenStats.input.toLocaleString()}</strong></span>
+                <span>Output: <strong style="color:#10B981">${tokenStats.output.toLocaleString()}</strong></span>
+                <span>Total: <strong style="color:#8B5CF6">${tokenStats.total.toLocaleString()}</strong></span>
+                <span>Cost: <strong style="color:${costColor}">${costText}</strong> <span style="color:#9CA3AF">${currency}</span></span>
+            `;
+            contentDiv.appendChild(statsDiv);
+        }
+        window.appendAiText = (chunk, isHistory = false, ragReferences = null, tokenStats = null) => {
+            if (currentTurnState !== 'ai') {
+                if (currentTurnState !== 'user') {
+                    startNewUserMessage(); 
+                }
+                currentTurnState = 'ai'; 
+                const div = document.createElement('div');
+                div.className = 'message';
+                div.innerHTML = `<span class="role-ai">🤖 AI</span><div class="msg-content" data-raw-text="" data-is-voice="false"></div>`;
+                container.appendChild(div);
+            }
+            const messages = container.querySelectorAll('.message');
+            let lastAiMsg = null;
+            for (let i = messages.length - 1; i >= 0; i--) {
+                if (messages[i].querySelector('.role-ai')) { lastAiMsg = messages[i]; break; }
+            }
+            if (lastAiMsg) {
+                const contentDiv = lastAiMsg.querySelector('.msg-content');
+                let rawText = contentDiv.dataset.rawText || "";
+                rawText += chunk;
+                contentDiv.dataset.rawText = rawText;
+                const isVoice = contentDiv.dataset.isVoice === "true";
+                const displayText = isVoice ? "(Voice)\n" + rawText : rawText;
+                if (isHistory) {
+                    contentDiv.innerHTML = parseMarkdown(displayText);
+                    if (typeof renderMathInElement === 'function') {
+                        renderMathInElement(contentDiv, { 
+                            delimiters: [
+                                {left: '$$', right: '$$', display: true}, 
+                                {left: '$', right: '$', display: false},
+                                {left: '\\[', right: '\\]', display: true},
+                                {left: '\\(', right: '\\)', display: false}
+                            ], 
+                            throwOnError: false 
+                        });
+                    }
+                    if (typeof hljs !== 'undefined') {
+                        contentDiv.querySelectorAll('pre code').forEach(b => { 
+                            if (!b.classList.contains('hljs')) hljs.highlightElement(b); 
+                        });
+                    }
+                    enhanceCodeBlocks(contentDiv);
+                    renderRagReferences(contentDiv, ragReferences);
+                    renderTokenStats(contentDiv, tokenStats);
+                } else {
+                    if (!contentDiv.dataset.typingStarted) {
+                        contentDiv.dataset.typingStarted = "true";
+                        if (ragReferences) {
+                            contentDiv.dataset.ragRefs = JSON.stringify(ragReferences);
+                        }
+                        if (tokenStats) {
+                            contentDiv.dataset.tokenStats = JSON.stringify(tokenStats);
+                        }
+                        let currentIndex = 0;
+                        const typingSpeed = 15;
+                        const typingInterval = 20;
+                        const typeNextChunk = () => {
+                            const currentRaw = contentDiv.dataset.rawText || "";
+                            const currentDisplayText = isVoice ? "(Voice)\n" + currentRaw : currentRaw;
+                            if (currentIndex < currentDisplayText.length) {
+                                currentIndex = Math.min(currentIndex + typingSpeed, currentDisplayText.length);
+                                const partialText = currentDisplayText.substring(0, currentIndex);
+                                contentDiv.innerHTML = parseMarkdown(partialText);
+                                if (typeof renderMathInElement === 'function') {
+                                    renderMathInElement(contentDiv, { 
+                                        delimiters: [
+                                            {left: '$$', right: '$$', display: true}, 
+                                            {left: '$', right: '$', display: false},
+                                            {left: '\\[', right: '\\]', display: true},
+                                            {left: '\\(', right: '\\)', display: false}
+                                        ], 
+                                        throwOnError: false 
+                                    });
+                                }
+                                if (typeof hljs !== 'undefined') {
+                                    contentDiv.querySelectorAll('pre code').forEach(b => { 
+                                        if (!b.classList.contains('hljs')) hljs.highlightElement(b); 
+                                    });
+                                }
+                                enhanceCodeBlocks(contentDiv);
+                                scrollToBottom();
+                                setTimeout(typeNextChunk, typingInterval);
+                            } else {
+                                if (typeof renderMathInElement === 'function') {
+                                    renderMathInElement(contentDiv, { 
+                                        delimiters: [
+                                            {left: '$$', right: '$$', display: true}, 
+                                            {left: '$', right: '$', display: false},
+                                            {left: '\\[', right: '\\]', display: true},
+                                            {left: '\\(', right: '\\)', display: false}
+                                        ], 
+                                        throwOnError: false 
+                                    });
+                                }
+                                if (contentDiv.dataset.ragRefs) {
+                                    try {
+                                        const refs = JSON.parse(contentDiv.dataset.ragRefs);
+                                        renderRagReferences(contentDiv, refs);
+                                    } catch (e) {
+                                        console.error("[RAG] Failed to parse ragRefs from dataset:", e);
+                                    }
+                                    delete contentDiv.dataset.ragRefs;
+                                }
+                                if (contentDiv.dataset.tokenStats) {
+                                    try {
+                                        const stats = JSON.parse(contentDiv.dataset.tokenStats);
+                                        renderTokenStats(contentDiv, stats);
+                                    } catch (e) {
+                                        console.error("[TokenStats] Failed to parse tokenStats from dataset:", e);
+                                    }
+                                    delete contentDiv.dataset.tokenStats;
+                                }
+                                if (contentDiv.dataset.modelName) {
+                                    renderModelBadge(contentDiv, contentDiv.dataset.modelName);
+                                }
+                            }
+                        };
+                        typeNextChunk();
+                    }
+                }
+            }
+            scrollToBottom();
+        };
+        // ------------------------------------------------------------------------------
+        // Streaming rendering
+        // ------------------------------------------------------------------------------
+        const streamRenderState = new WeakMap();
+        const STREAM_RENDER_INTERVAL_MS = 40;
+        const MATH_DELIMITERS = [
+            { left: '$$', right: '$$', display: true },
+            { left: '$', right: '$', display: false },
+            { left: '\\[', right: '\\]', display: true },
+            { left: '\\(', right: '\\)', display: false }
+        ];
+
+        function getLastAiMessage() {
+            const messages = container.querySelectorAll('.message');
+            for (let i = messages.length - 1; i >= 0; i--) {
+                if (messages[i].querySelector('.role-ai')) return messages[i];
+            }
+            return null;
+        }
+
+        // Finds a blank-line boundary outside fenced code so the text before it is stable and
+        // can be rendered (and cached) once, instead of re-parsing the whole answer per token.
+        function findStableBoundary(raw) {
+            const lines = raw.split('\n');
+            let fence = false;
+            let offset = 0;
+            let pendingBlankEnd = -1;
+            let boundary = -1;
+            for (let i = 0; i < lines.length; i++) {
+                const line = lines[i];
+                const trimmed = line.trim();
+                if (trimmed.startsWith('```')) {
+                    fence = !fence;
+                    pendingBlankEnd = -1;
+                } else if (!fence) {
+                    if (trimmed === '') {
+                        pendingBlankEnd = offset + line.length + 1;
+                    } else if (pendingBlankEnd >= 0) {
+                        const isListItem = /^\s*([-*+]|\d+[.)])\s+/.test(line);
+                        const isContinuation = /^\s{2,}/.test(line) || trimmed.startsWith('>') || trimmed.startsWith('|');
+                        if (!isListItem && !isContinuation) boundary = offset;
+                        pendingBlankEnd = -1;
+                    }
+                }
+                offset += line.length + 1;
+            }
+            return boundary;
+        }
+
+        // Renders one finished block completely, including math and syntax highlighting.
+        function renderBlockHtml(chunk) {
+            const tmp = document.createElement('div');
+            tmp.innerHTML = parseMarkdown(chunk);
+            if (typeof renderMathInElement === 'function') {
+                renderMathInElement(tmp, { delimiters: MATH_DELIMITERS, throwOnError: false });
+            }
+            if (typeof hljs !== 'undefined') {
+                tmp.querySelectorAll('pre code').forEach(b => {
+                    try { hljs.highlightElement(b); } catch (e) { }
+                });
+            }
+            return tmp.innerHTML;
+        }
+
+        function renderStreamingContent(contentDiv) {
+            const raw = contentDiv.dataset.rawText || '';
+            let state = streamRenderState.get(contentDiv);
+            if (!state) {
+                state = { stableHtml: '', stableLen: 0 };
+                streamRenderState.set(contentDiv, state);
+            }
+            const boundary = findStableBoundary(raw);
+            if (boundary > state.stableLen) {
+                state.stableHtml += renderBlockHtml(raw.substring(state.stableLen, boundary));
+                state.stableLen = boundary;
+            }
+            const tail = raw.substring(state.stableLen);
+            const tailHost = document.createElement('div');
+            tailHost.innerHTML = parseMarkdown(tail);
+            if (typeof renderMathInElement === 'function') {
+                renderMathInElement(tailHost, { delimiters: MATH_DELIMITERS, throwOnError: false });
+            }
+            contentDiv.innerHTML = state.stableHtml + tailHost.innerHTML;
+            scrollToBottom();
+        }
+
+        // Coalesces bursts of deltas into at most one render per interval.
+        function scheduleStreamRender(contentDiv) {
+            let state = streamRenderState.get(contentDiv);
+            if (!state) {
+                state = { stableHtml: '', stableLen: 0 };
+                streamRenderState.set(contentDiv, state);
+            }
+            if (state.pending) return;
+            state.pending = true;
+            setTimeout(() => {
+                state.pending = false;
+                renderStreamingContent(contentDiv);
+            }, STREAM_RENDER_INTERVAL_MS);
+        }
+
+        window.appendAiTextStream = (chunk) => {
+            if (!chunk) return;
+            let msg = getLastAiMessage();
+            if (!msg) { window.startAiMessage(); msg = getLastAiMessage(); }
+            if (!msg) return;
+            const contentDiv = msg.querySelector('.msg-content');
+            contentDiv.dataset.rawText = (contentDiv.dataset.rawText || '') + chunk;
+            currentTurnState = 'ai';
+            scheduleStreamRender(contentDiv);
+        };
+
+        // Replaces the streamed text with the authoritative final answer.
+        window.setCurrentAiText = (text) => {
+            let msg = getLastAiMessage();
+            if (!msg) { window.startAiMessage(); msg = getLastAiMessage(); }
+            if (!msg) return;
+            const contentDiv = msg.querySelector('.msg-content');
+            contentDiv.dataset.rawText = text || '';
+            streamRenderState.delete(contentDiv);
+            renderStreamingContent(contentDiv);
+        };
+
+        window.markPreambleLastAiMessage = () => {
+            const msg = getLastAiMessage();
+            if (msg) msg.classList.add('preamble');
+        };
+
+        window.removeAgentStep = (stepId) => {
+            const step = document.getElementById(stepId);
+            if (step) step.remove();
+        };
+
+        // Escape helper local to this classic script block. The global escapeHtml lives inside
+        // the module script at the bottom of the file, which is a separate scope.
+        function escapeToolHtml(text) {
+            return String(text === undefined || text === null ? '' : text)
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/"/g, '&quot;');
+        }
+
+        // Collapsible block listing the tool calls recorded for one turn.
+        function renderToolTrace(contentDiv, trace) {
+            if (!trace || !Array.isArray(trace) || trace.length === 0) return;
+            if (contentDiv.querySelector('.tool-trace')) return;
+            const wrap = document.createElement('div');
+            wrap.className = 'tool-trace';
+            let rows = '';
+            trace.forEach((item) => {
+                const name = escapeToolHtml(item.name || 'tool');
+                const mark = item.ok === false ? '❌' : '✅';
+                const ms = (item.ms !== undefined && item.ms !== null && item.ms > 0) ? ` · ${item.ms} ms` : '';
+                const cut = item.truncated ? ' · <span style="color:#EF4444">result truncated to 16 KB</span>' : '';
+                rows += `<div class="tool-row">
+                    <div class="tool-head">${mark} <span class="tool-name">${name}</span>${ms}${cut}</div>
+                    <div class="tool-args"><code>${escapeToolHtml(item.args || '')}</code></div>
+                    <pre>${escapeToolHtml(item.result || '')}</pre>
+                </div>`;
+            });
+            const callCount = trace.length;
+            wrap.innerHTML = `<details><summary>🔧 ${callCount} tool call${callCount === 1 ? '' : 's'}</summary>${rows}</details>`;
+            // Tools run before the answer is written, so the block belongs above the reply text.
+            contentDiv.insertBefore(wrap, contentDiv.firstChild);
+        }
+
+        function renderModelBadge(contentDiv, modelName) {
+            if (!modelName || modelName === "unknown" || modelName === "null") return;
+            const oldBadge = contentDiv.querySelector('.model-badge');
+            if (oldBadge) oldBadge.remove();
+
+            const badge = document.createElement('div');
+            badge.className = 'model-badge';
+            badge.innerHTML = `<span>${modelName}</span>`;
+            contentDiv.appendChild(badge);
+            console.log("[Debug JS] Badge rendered from dataset/function for:", modelName);
+        }
+        window.finishAiMessage = (ragReferences = null, tokenStats = null, modelName = null, toolTrace = null) => {
+            currentTurnState = 'idle';
+            const lastAiMsg = getLastAiMessage();
+            if (lastAiMsg) {
+                const contentDiv = lastAiMsg.querySelector('.msg-content');
+                if (modelName && modelName !== "unknown" && modelName !== "null") {
+                    contentDiv.dataset.modelName = modelName;
+                }
+                // Authoritative full render: repairs anything the incremental renderer left
+                // behind and applies syntax highlighting exactly once.
+                const raw = contentDiv.dataset.rawText || '';
+                contentDiv.innerHTML = parseMarkdown(raw);
+                if (typeof renderMathInElement === 'function') {
+                    renderMathInElement(contentDiv, { delimiters: MATH_DELIMITERS, throwOnError: false });
+                }
+                if (typeof hljs !== 'undefined') {
+                    contentDiv.querySelectorAll('pre code').forEach(b => {
+                        try { hljs.highlightElement(b); } catch (e) { }
+                    });
+                }
+                enhanceCodeBlocks(contentDiv);
+                renderToolTrace(contentDiv, toolTrace);
+                renderRagReferences(contentDiv, ragReferences);
+                renderTokenStats(contentDiv, tokenStats);
+                renderModelBadge(contentDiv, contentDiv.dataset.modelName);
+                streamRenderState.delete(contentDiv);
+            }
+            scrollToBottom();
+        };
+        // System notices and agent execution progress.
+        window.addSystemMessage = (htmlText) => {
+            const chatContainer = document.getElementById('chat-container');
+            if (!chatContainer) return;
+            const div = document.createElement('div');
+            div.style.cssText = `
+                text-align: left; 
+                color: #059669; 
+                font-size: 12px; 
+                margin: 10px 0; 
+                background: #f0fdf4; 
+                padding: 10px 14px; 
+                border-radius: 6px; 
+                display: inline-block;
+                max-width: 85%;
+                word-break: break-word;
+                border-left: 4px solid #10b981;
+                line-height: 1.6;
+                box-shadow: 0 1px 3px rgba(0,0,0,0.05);
+            `;
+            div.innerHTML = htmlText;
+            const wrapper = document.createElement('div');
+            wrapper.style.cssText = 'text-align: left; margin: 10px 0;';
+            wrapper.appendChild(div);
+            chatContainer.appendChild(wrapper);
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        };
+        window.addAgentThinkingStep = (stepId, status, messageHtml, toolName) => {
+            const chatContainer = document.getElementById('chat-container');
+            let stepDiv = document.getElementById(stepId);
+            if (!stepDiv) {
+                stepDiv = document.createElement('div');
+                stepDiv.id = stepId;
+                stepDiv.className = 'agent-step';
+                chatContainer.appendChild(stepDiv);
+            }
+            const icon = status === 'thinking' ? '⏳' : (status === 'executing' ? '⚙️' : '✅');
+            if (toolName === 'write_file' && status === 'done') {
+                stepDiv.style.background = '#d1fae5';
+                stepDiv.style.borderLeftColor = '#10b981';
+                stepDiv.style.color = '#065f46';
+                if (document.body.classList.contains('dark-theme')) {
+                    stepDiv.style.background = '#064e3b';
+                    stepDiv.style.color = '#6ee7b7';
+                    stepDiv.style.borderLeftColor = '#10b981';
+                }
+                const match = messageHtml.match(/File '([^']+)' has been updated/);
+                if (match) {
+                    const fileName = match[1];
+                    const contextMatch = document.body.innerHTML.match(/Agent Context.*?Target file: ([^<\n]+)/);
+                    let filePath = fileName;
+                    if (contextMatch) {
+                        filePath = contextMatch[1].trim();
+                    }
+                    const backupMatch = messageHtml.match(/\(Original backed up as '([^']+)'\)/);
+                    const backupInfo = backupMatch ? `<br><small>Original backed up as '${backupMatch[1]}'</small>` : '';
+                    stepDiv.innerHTML = `
+                        <strong>📝 File Modified:</strong> <code>${fileName}</code>${backupInfo}
+                        <button onclick="requestOpenFile('${filePath.replace(/'/g, "\\'")}')" 
+                                style="margin-left: 10px; padding: 4px 12px; background: #3b82f6; color: white; border: none; border-radius: 4px; cursor: pointer; font-size: 12px; font-weight: 600;">
+                            Open File
+                        </button>
+                    `;
+                    chatContainer.scrollTop = chatContainer.scrollHeight;
+                    return;
+                }
+            }
+            if (document.body.classList.contains('dark-theme')) {
+                stepDiv.style.background = '#1e293b';
+                stepDiv.style.color = '#93c5fd';
+                stepDiv.style.borderLeftColor = '#60a5fa';
+            }
+            if (status === 'done' && messageHtml.length > 300) {
+                const truncated = messageHtml.substring(0, 300) + '...';
+                stepDiv.innerHTML = `<strong>${icon}</strong> ${truncated}`;
+            } else {
+                stepDiv.innerHTML = `<strong>${icon}</strong> ${messageHtml}`;
+            }
+            chatContainer.scrollTop = chatContainer.scrollHeight;
+        };
+        // Transcript and file-opening bridge methods exposed to the host.
+        window.requestOpenFile = (filePath) => {
+            console.log('[JS] Requesting to open file:', filePath);
+            window.chrome.webview.postMessage({
+                type: 'open_file_request',
+                path: filePath
+            });
+        };
+        window.resetTranscriptBox = () => {
+            currentTranscript = "";
+            window.chrome.webview.postMessage({ type: 'transcript_update', text: "🎙️ Transcribing..." });
+        };
+        window.appendTranscriptBox = (text) => {
+            currentTranscript += text;
+            window.chrome.webview.postMessage({ type: 'transcript_update', text: currentTranscript });
+        };
+        window.updateTranscript = (text) => {
+            currentTranscript = text;
+            window.chrome.webview.postMessage({ type: 'transcript_update', text: (!text || text.trim() === '') ? '🎙️ Listening...' : text });
+        };
+        window.clearChat = () => { container.innerHTML = ''; currentTurnState = 'idle'; };
+        window.renderWelcomeGuidance = (markdownText) => {
+            const container = document.getElementById('chat-container');
+            if (!container) return;
+            const div = document.createElement('div');
+            div.className = 'welcome-card';
+            div.innerHTML = marked.parse(markdownText);
+            container.appendChild(div);
+            container.scrollTop = container.scrollHeight;
+            if (typeof renderMathInElement === 'function') {
+                renderMathInElement(div, { 
+                    delimiters: [{left: '$$', right: '$$', display: true}, {left: '$', right: '$', display: false}], 
+                    throwOnError: false 
+                });
+            }
+        };
+        // AI audio playback and response-driven emotion selection.
+        window.playAiAudioChunk = (base64Audio) => {
+            if (!base64Audio) return;
+            try {
+                if (!playAudioContext) {
+                    playAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+                    nextStartTime = playAudioContext.currentTime; 
+                }
+                if (playAudioContext.state === 'suspended') {
+                    playAudioContext.resume();
+                }
+                const binaryString = window.atob(base64Audio);
+                const len = binaryString.length;
+                const bytes = new Uint8Array(len);
+                for (let i = 0; i < len; i++) {
+                    bytes[i] = binaryString.charCodeAt(i);
+                }
+                const int16Array = new Int16Array(bytes.buffer);
+                const float32Array = new Float32Array(int16Array.length);
+                for (let i = 0; i < int16Array.length; i++) {
+                    float32Array[i] = int16Array[i] / (int16Array[i] < 0 ? 0x8000 : 0x7FFF);
+                }
+                const targetPlaySampleRate = 24000; 
+                const audioBuffer = playAudioContext.createBuffer(1, float32Array.length, targetPlaySampleRate);
+                audioBuffer.getChannelData(0).set(float32Array);
+                const source = playAudioContext.createBufferSource();
+                source.buffer = audioBuffer;
+                source.connect(playAudioContext.destination);
+                const duration = audioBuffer.duration;
+                if (nextStartTime < playAudioContext.currentTime) {
+                    nextStartTime = playAudioContext.currentTime;
+                }
+                source.start(nextStartTime);
+                nextStartTime += duration; 
+            } catch (err) {
+                console.error("[Audio Play] ❌ Error playing audio:", err);
+            }
+        };
+        window.analyzeEmotion = (text) => {
+            const face = document.getElementById('digital-human-face');
+            if (!face || face.style.display === 'none') return; 
+            const lowerText = text.toLowerCase();
+            let emotion = 'speaking'; 
+            if (/(哈哈|笑死|开心|高兴|快乐|haha|lol|nice|great)/.test(lowerText)) emotion = 'happy';
+            else if (/(大笑|笑死|laugh|lol)/.test(lowerText)) emotion = 'laugh';
+            else if (/(生气|愤怒|可恶|气死|angry|mad|hate)/.test(lowerText)) emotion = 'angry';
+            else if (/(难过|伤心|遗憾|唉|哭|sad|sorry|miss)/.test(lowerText)) emotion = 'sad';
+            else if (/(哇|天哪|惊讶|真的吗|wow|amazing|omg|really)/.test(lowerText)) emotion = 'surprised';
+            else if (/(思考|考虑|分析|嗯|想|think|consider|analyze)/.test(lowerText)) emotion = 'thinking';
+            else if (/(困惑|不懂|为什么|什么|\?|？|confused|why|what)/.test(lowerText)) emotion = 'confused';
+            else if (/(激动|兴奋|太棒了|awesome|excited)/.test(lowerText)) emotion = 'excited';
+            else if (/(困|睡|累|sleepy|tired|sleep)/.test(lowerText)) emotion = 'sleepy';
+            else if (/(害羞|不好意思|shy|embarrassed)/.test(lowerText)) emotion = 'shy';
+            else if (/(酷|帅|cool)/.test(lowerText)) emotion = 'cool';
+            else if (/(爱|喜欢|love|like|heart)/.test(lowerText)) emotion = 'love';
+            else if (/(恶心|生病|难受|sick|ill|nausea)/.test(lowerText)) emotion = 'sick';
+            else if (/(晕|头晕|dizzy)/.test(lowerText)) emotion = 'dizzy';
+            else if (/(调皮|开玩笑|playful|joke)/.test(lowerText)) emotion = 'playful';
+            else if (/(担心|担忧|worried|anxious)/.test(lowerText)) emotion = 'worried';
+            else if (/(无聊|没意思|bored|boring)/.test(lowerText)) emotion = 'bored';
+            else if (/(坚定|一定|决心|determined|sure)/.test(lowerText)) emotion = 'determined';
+            else if (/(严肃|认真|serious|strict)/.test(lowerText)) emotion = 'serious';
+            setEmotion(emotion);
+        };
+        let currentScale = 1.0; 
+        const minScale = 0.5;   
+        const maxScale = 3.0;   
+        const faceContainer = document.getElementById('digital-human-face');
+        const faceScaler = document.getElementById('face-scaler'); 
+        // Digital-human visibility, animation, and voice capture controls.
+        window.toggleDigitalHuman = () => {
+            const faceContainer = document.getElementById('digital-human-face');
+            if (!faceContainer) return;
+            if (faceContainer.style.display === 'block') {
+                faceContainer.style.display = 'none';
+                if (window.vrmEngine) window.vrmEngine.visible = false;
+                if (emotionResetTimer) clearTimeout(emotionResetTimer);
+                if (blinkTimer) clearTimeout(blinkTimer);
+            } else {
+                faceContainer.style.display = 'block';
+                if (window.vrmEngine) window.vrmEngine.visible = true;
+                if (window.vrmEngine) {
+                    window.vrmEngine.resetView();
+                    window.vrmEngine.setEmotion('neutral');
+                }
+                scheduleRandomBlink(); 
+            }
+        };
+        document.addEventListener('wheel', (e) => {
+            if (window.vrmEngine && window.vrmEngine.visible && e.ctrlKey) {
+                e.preventDefault();
+                window.vrmEngine.zoomModel(-e.deltaY); 
+            }
+        }, { passive: false });
+        // Host controls for pausing and resuming microphone transmission.
+        window.pauseVoiceChat = () => {
+            isMuted = true;
+            console.log("[JS] 🔇 Voice chat muted. Audio transmission paused.");
+        };
+        window.resumeVoiceChat = () => {
+            isMuted = false;
+            console.log("[JS] 🎙️ Voice chat resumed. Audio transmission active.");
+        };
+        window.startNewSpeechSegment = () => {
+            console.log("[JS] 🎙️ New speech segment started.");
+        };
+        function arrayBufferToBase64(buffer) {
+            let binary = '';
+            const bytes = new Uint8Array(buffer);
+            const len = bytes.byteLength;
+            for (let i = 0; i < len; i++) {
+                binary += String.fromCharCode(bytes[i]);
+            }
+            return window.btoa(binary);
+        }
+        // Create the user and AI message pair for a voice conversation.
+        window.startVoiceAiMessage = () => {
+            console.log("[JS] 🤖 startVoiceAiMessage called");
+            const messages = container.querySelectorAll('.message');
+            let hasUserMessage = false;
+            for (let i = 0; i < messages.length; i++) {
+                if (messages[i].querySelector('.role-user')) {
+                    hasUserMessage = true;
+                    break;
+                }
+            }
+            if (!hasUserMessage) {
+                const userDiv = document.createElement('div');
+                userDiv.className = 'message';
+                userDiv.innerHTML = `<span class="role-user">👤 You</span><div class="msg-content" data-raw-text="" data-is-voice="true">(Voice)\n</div>`;
+                container.appendChild(userDiv);
+            }
+            const div = document.createElement('div');
+            div.className = 'message';
+            div.innerHTML = `<span class="role-ai">🤖 AI</span><div class="msg-content" data-raw-text="" data-is-voice="true"></div>`;
+            container.appendChild(div);
+            scrollToBottom();
+        };
+        // Capture, resample, and forward microphone audio to the host application.
+        window.startVoiceChat = async () => {
+            const face = document.getElementById('digital-human-face');
+            if (face && face.style.display === 'block') {
+                setEmotion('listening');
+            }
+            try {
+                if (mediaStream) {
+                    mediaStream.getTracks().forEach(track => track.stop());
+                    mediaStream = null;
+                }
+                if (audioContext && audioContext.state !== 'closed') {
+                    await audioContext.close();
+                    audioContext = null;
+                }
+                if (!playAudioContext) {
+                    playAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+                }
+                if (playAudioContext.state === 'suspended') {
+                    await playAudioContext.resume();
+                }
+                audioContext = new (window.AudioContext || window.webkitAudioContext)();
+                if (audioContext.state === 'suspended') await audioContext.resume();
+                const targetSampleRate = 16000;
+                const actualSampleRate = audioContext.sampleRate;
+                mediaStream = await navigator.mediaDevices.getUserMedia({ 
+                    audio: { echoCancellation: true, noiseSuppression: true } 
+                });
+                const source = audioContext.createMediaStreamSource(mediaStream);
+                const gainNode = audioContext.createGain();
+                gainNode.gain.value = 5.0; 
+                scriptProcessor = audioContext.createScriptProcessor(4096, 1, 1);
+                source.connect(gainNode);
+                gainNode.connect(scriptProcessor);
+                scriptProcessor.connect(audioContext.destination);
+                scriptProcessor.onaudioprocess = (e) => {
+                    if (!isRecording || isMuted) return;
+                    const inputData = e.inputBuffer.getChannelData(0); 
+                    const ratio = actualSampleRate / targetSampleRate;
+                    const newLength = Math.floor(inputData.length / ratio);
+                    const resampledData = new Float32Array(newLength);
+                    for (let i = 0; i < newLength; i++) {
+                        const srcIndex = i * ratio;
+                        const index0 = Math.floor(srcIndex);
+                        const index1 = Math.min(index0 + 1, inputData.length - 1);
+                        const fraction = srcIndex - index0;
+                        resampledData[i] = inputData[index0] * (1 - fraction) + inputData[index1] * fraction;
+                    }
+                    const int16Data = new Int16Array(resampledData.length);
+                    for (let i = 0; i < resampledData.length; i++) {
+                        const s = Math.max(-1, Math.min(1, resampledData[i]));
+                        int16Data[i] = s < 0 ? s * 0x8000 : s * 0x7FFF;
+                    }
+                    const base64 = arrayBufferToBase64(int16Data.buffer);
+                    window.chrome.webview.postMessage({ type: 'audio_chunk', data: base64 });
+                };
+                isRecording = true;
+            } catch (err) {
+                console.error("❌ Microphone access failed:", err);
+            }
+        };
+        window.stopVoiceChat = () => {
+            isRecording = false;
+            isMuted = false;
+            if (scriptProcessor) {
+                scriptProcessor.disconnect();
+                scriptProcessor = null;
+            }
+            if (mediaStream) {
+                mediaStream.getTracks().forEach(track => track.stop());
+                mediaStream = null; 
+            }
+            if (audioContext && audioContext.state !== 'closed') {
+                audioContext.close();
+                audioContext = null;
+            }
+            if (playAudioContext && playAudioContext.state !== 'closed') {
+                playAudioContext.close();
+                playAudioContext = null;
+            }
+            const face = document.getElementById('digital-human-face');
+            if (face && face.style.display === 'block') {
+                setEmotion('idle');
+            }
+        };
+        // Expression and blink timers for the digital human.
+        let emotionResetTimer = null;
+        let blinkTimer = null;
+        let blinkCloseTimer = null; 
+        function setEmotion(emotion) {
+            if (emotionResetTimer) { clearTimeout(emotionResetTimer); emotionResetTimer = null; }
+            window.vrmEngine?.setEmotion(emotion);
+            if (emotion !== 'neutral') {
+                emotionResetTimer = setTimeout(() => setEmotion('neutral'), 3000); 
+            }
+        }
+        function triggerBlink() {
+            window.vrmEngine?.blink();
+            if (blinkCloseTimer) clearTimeout(blinkCloseTimer);
+            blinkCloseTimer = setTimeout(() => {
+                const exprManager = window.vrmEngine?.vrm?.expressionManager;
+                if (exprManager && window.expressionNameMap && window.expressionNameMap.has('blink')) {
+                    exprManager.setValue(window.expressionNameMap.get('blink'), 0);
+                }
+            }, 150);
+        }
+        function scheduleRandomBlink() {
+            const faceContainer = document.getElementById('digital-human-face');
+            if (!faceContainer || faceContainer.style.display === 'none') {
+                return; 
+            }
+            const randomDelay = Math.floor(Math.random() * 3000) + 2000;
+            blinkTimer = setTimeout(() => {
+                triggerBlink();
+                scheduleRandomBlink(); 
+            }, randomDelay);
+        }
+    </script>
+    <script type="importmap">
+    {
+      "imports": {
+        "three": "https://app.local/libs/three/three.module.min.js",
+        "three/addons/": "https://app.local/libs/three/addons/",
+        "@pixiv/three-vrm": "https://app.local/libs/vrm/three-vrm.module.min.js"
+      }
+    }
+    </script>
+    <script type="module">
+    import * as THREE from 'three';
+    import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+    import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+    import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+    import { VRMLoaderPlugin, VRMUtils } from '@pixiv/three-vrm';
+    import { CCDIKSolver } from 'three/addons/animation/CCDIKSolver.js';
+    // Shared VRM scene state and model controls.
+    const MODEL_URL = 'https://app.local/model.vrm';
+    const viewport = document.getElementById('vrm-viewport');
+    const statusEl = document.getElementById('vrm-status');
+    const engine = window.vrmEngine = {
+        ready: false, visible: false, vrm: null, root: null,
+        isTalking: false, 
+        talkingStartTime: 0, 
+        talkingBaseHeadRot: null,
+        setEmotion: () => {}, blink: () => {},
+        moveModel: () => {}, rotateModel: () => {}, zoomModel: () => {}, resetView: () => {},
+        startTalking: () => {
+            if (engine.isTalking || !engine.ready || !engine.vrm?.expressionManager) return;
+            engine.isTalking = true;
+            engine.talkingStartTime = performance.now();
+            const headBone = engine.vrm?.humanoid?.getNormalizedBoneNode('head');
+            if (headBone) {
+                engine.talkingBaseHeadRot = headBone.rotation.clone();
+            }
+        },
+        stopTalking: () => {
+            if (!engine.isTalking) return;
+            engine.isTalking = false;
+            const talkExpr = availableExpressions.has('aa') ? 'aa' : (availableExpressions.has('talking') ? 'talking' : null);
+            if (talkExpr && expressionNameMap.has(talkExpr)) {
+                engine.vrm.expressionManager.setValue(expressionNameMap.get(talkExpr), 0);
+            }
+            const headBone = engine.vrm?.humanoid?.getNormalizedBoneNode('head');
+            if (headBone && engine.talkingBaseHeadRot) {
+                headBone.rotation.copy(engine.talkingBaseHeadRot);
+            }
+            engine.setEmotion('neutral');
+        }
+    };
+    let renderer, scene, camera;
+    let lastTime = performance.now();
+    const availableExpressions = new Set();
+    const expressionNameMap = new Map();
+    window.expressionNameMap = expressionNameMap;
+    let initialCameraZ = 1.0;
+    const cameraTarget = new THREE.Vector3(0, 0, 0); 
+    let ikSolver = null;
+    let skinnedMesh = null; 
+    let ikTargets = {};
+    let isIKMode = false;
+    let draggedTarget = null;
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    // Procedural facial expressions, idle motion, and quick actions.
+    const ActionController = {
+        bones: {}, 
+        exprManager: null, 
+        expressionNameMap: null,
+        isActing: false, 
+        isJumping: false, 
+        actionTimer: null, 
+        idleTimer: 0,
+        init(vrm, exprManager, expressionNameMap) {
+            this.bones = {
+                head: vrm.humanoid?.getNormalizedBoneNode('head'),
+                spine: vrm.humanoid?.getNormalizedBoneNode('spine'),
+                leftUpperArm: vrm.humanoid?.getNormalizedBoneNode('leftUpperArm'),
+                leftLowerArm: vrm.humanoid?.getNormalizedBoneNode('leftLowerArm'),
+                leftHand: vrm.humanoid?.getNormalizedBoneNode('leftHand'),
+                rightUpperArm: vrm.humanoid?.getNormalizedBoneNode('rightUpperArm'),
+                rightLowerArm: vrm.humanoid?.getNormalizedBoneNode('rightLowerArm'),
+                rightHand: vrm.humanoid?.getNormalizedBoneNode('rightHand'),
+                leftUpperLeg: vrm.humanoid?.getNormalizedBoneNode('leftUpperLeg'),
+                leftLowerLeg: vrm.humanoid?.getNormalizedBoneNode('leftLowerLeg'),
+                leftFoot: vrm.humanoid?.getNormalizedBoneNode('leftFoot'),
+                rightUpperLeg: vrm.humanoid?.getNormalizedBoneNode('rightUpperLeg'),
+                rightLowerLeg: vrm.humanoid?.getNormalizedBoneNode('rightLowerLeg'),
+                rightFoot: vrm.humanoid?.getNormalizedBoneNode('rightFoot')
+            };
+            this.exprManager = exprManager;
+            this.expressionNameMap = expressionNameMap;
+            if (exprManager && expressionNameMap.has('blink')) {
+                exprManager.setValue(expressionNameMap.get('blink'), 0);
+            }
+            this.resetPose();
+        },
+        resetPose() {
+            if (this.bones.head) this.bones.head.rotation.set(0, 0, 0);
+            if (this.bones.spine) this.bones.spine.rotation.set(0, 0, 0);
+            if (this.bones.leftUpperArm) this.bones.leftUpperArm.rotation.set(0.5, 0, 1.3); 
+            if (this.bones.leftLowerArm) this.bones.leftLowerArm.rotation.set(-1.6, -0.8, 0); 
+            if (this.bones.leftHand) this.bones.leftHand.rotation.set(0, 0, 0); 
+            if (this.bones.rightUpperArm) this.bones.rightUpperArm.rotation.set(0.5, 0, -1.3); 
+            if (this.bones.rightLowerArm) this.bones.rightLowerArm.rotation.set(-1.6, 0.8, 0); 
+            if (this.bones.rightHand) this.bones.rightHand.rotation.set(0, 0, 0); 
+            if (this.bones.leftUpperLeg) this.bones.leftUpperLeg.rotation.set(0, 0, 0);
+            if (this.bones.leftLowerLeg) this.bones.leftLowerLeg.rotation.set(0, 0, 0);
+            if (this.bones.leftFoot) this.bones.leftFoot.rotation.set(0, 0, 0);
+            if (this.bones.rightUpperLeg) this.bones.rightUpperLeg.rotation.set(0, 0, 0);
+            if (this.bones.rightLowerLeg) this.bones.rightLowerLeg.rotation.set(0, 0, 0);
+            if (this.bones.rightFoot) this.bones.rightFoot.rotation.set(0, 0, 0);
+            if (this.exprManager && this.expressionNameMap) {
+                for (const name of this.expressionNameMap.values()) {
+                    if (name.toLowerCase() !== 'blink') {
+                        this.exprManager.setValue(name, 0);
+                    }
+                }
+            }
+            this.isActing = false;
+        },
+        applyEmotionPose(emotion) {
+            if (this.isJumping) return;
+            this.isActing = true; 
+            if (this.actionTimer) clearTimeout(this.actionTimer);
+            switch (emotion) {
+                case 'thinking': case 'confused': 
+                    if (this.bones.head) this.bones.head.rotation.x = 0.2; 
+                    break;
+                case 'sad': case 'worried': 
+                    if (this.bones.head) this.bones.head.rotation.x = 0.4; 
+                    if (this.bones.spine) this.bones.spine.rotation.x = 0.2; 
+                    break;
+                case 'surprised': 
+                    if (this.bones.head) this.bones.head.rotation.x = -0.2; 
+                    break;
+            }
+            this.actionTimer = setTimeout(() => this.resetPose(), 2000 + Math.random() * 1000);
+        },
+        wave() {
+            if (this.isActing || this.isJumping || !this.bones.rightUpperArm) return;
+            this.isActing = true;
+            const startTime = performance.now();
+            const duration = 1500;
+            const animate = (now) => {
+                const elapsed = now - startTime;
+                const progress = Math.min(elapsed / duration, 1);
+                const ease = progress < 0.5 ? 2 * progress * progress : 1 - Math.pow(-2 * progress + 2, 2) / 2;
+                if (this.bones.rightUpperArm) {
+                    this.bones.rightUpperArm.rotation.x = 0.5 + (1.0 - 0.5) * ease; 
+                    this.bones.rightUpperArm.rotation.y = Math.sin(progress * Math.PI * 6) * 0.3; 
+                    this.bones.rightUpperArm.rotation.z = -1.3 + (-1.5 - (-1.3)) * ease; 
+                }
+                if (this.bones.rightLowerArm) {
+                    this.bones.rightLowerArm.rotation.x = -1.6 + (0 - (-1.6)) * ease;
+                    this.bones.rightLowerArm.rotation.y = 0.8;
+                    this.bones.rightLowerArm.rotation.z = 0;
+                }
+                if (this.bones.rightHand) {
+                    this.bones.rightHand.rotation.set(0, 0, 0);
+                }
+                if (progress < 1) {
+                    this.actionTimer = requestAnimationFrame(animate);
+                } else {
+                    this.resetPose(); 
+                }
+            };
+            this.actionTimer = requestAnimationFrame(animate);
+        },
+        jump() {
+            if (this.isJumping || !engine.root) return;
+            this.isJumping = true; 
+            this.isActing = true;
+            const root = engine.root; 
+            const startY = root.position.y;
+            const startTime = performance.now();
+            const duration = 800;
+            const animate = (now) => {
+                const elapsed = now - startTime; 
+                const progress = Math.min(elapsed / duration, 1);
+                root.position.y = startY + 0.4 * 4 * progress * (1 - progress);
+                const bendAmount = Math.sin(progress * Math.PI) * -0.8; 
+                if (this.bones.leftUpperLeg) this.bones.leftUpperLeg.rotation.x = bendAmount;
+                if (this.bones.leftLowerLeg) this.bones.leftLowerLeg.rotation.x = bendAmount * 1.5;
+                if (this.bones.rightUpperLeg) this.bones.rightUpperLeg.rotation.x = bendAmount;
+                if (this.bones.rightLowerLeg) this.bones.rightLowerLeg.rotation.x = bendAmount * 1.5;
+                if (progress < 1) {
+                    requestAnimationFrame(animate);
+                } else { 
+                    root.position.y = startY; 
+                    this.isJumping = false; 
+                    this.isActing = false; 
+                    this.resetPose();
+                }
+            };
+            requestAnimationFrame(animate);
+        },
+        stand() {
+            if (this.isJumping) return;
+            this.isActing = true;
+            if (this.actionTimer) clearTimeout(this.actionTimer);
+            if (this.bones.head) this.bones.head.rotation.set(0, 0, 0);
+            if (this.bones.spine) this.bones.spine.rotation.set(0, 0, 0);
+            if (this.bones.leftUpperArm) this.bones.leftUpperArm.rotation.set(0, 0, 1.0); 
+            if (this.bones.leftLowerArm) this.bones.leftLowerArm.rotation.set(0, 0, 0); 
+            if (this.bones.leftHand) this.bones.leftHand.rotation.set(0, 0, 0); 
+            if (this.bones.rightUpperArm) this.bones.rightUpperArm.rotation.set(0, 0, -1.0); 
+            if (this.bones.rightLowerArm) this.bones.rightLowerArm.rotation.set(0, 0, 0); 
+            if (this.bones.rightHand) this.bones.rightHand.rotation.set(0, 0, 0); 
+            if (this.bones.leftUpperLeg) this.bones.leftUpperLeg.rotation.set(0, 0, 0);
+            if (this.bones.leftLowerLeg) this.bones.leftLowerLeg.rotation.set(0, 0, 0);
+            if (this.bones.leftFoot) this.bones.leftFoot.rotation.set(0, 0, 0);
+            if (this.bones.rightUpperLeg) this.bones.rightUpperLeg.rotation.set(0, 0, 0);
+            if (this.bones.rightLowerLeg) this.bones.rightLowerLeg.rotation.set(0, 0, 0);
+            if (this.bones.rightFoot) this.bones.rightFoot.rotation.set(0, 0, 0);
+            if (this.exprManager && this.expressionNameMap) {
+                for (const name of this.expressionNameMap.values()) {
+                    if (name.toLowerCase() !== 'blink') {
+                        this.exprManager.setValue(name, 0);
+                    }
+                }
+            }
+            this.isActing = false;
+        },
+        updateIdle(dt) {
+            if (this.isActing || this.isJumping || isIKMode) return;
+            this.idleTimer += dt;
+            if (this.idleTimer > 8 + Math.random() * 8) {
+                this.idleTimer = 0;
+                if (this.bones.head) {
+                    const dir = Math.random() > 0.5 ? 1 : -1;
+                    this.bones.head.rotation.y = dir * 0.4;
+                    setTimeout(() => { if (this.bones.head) this.bones.head.rotation.y = 0; }, 1500);
+                }
+            }
+        }
+    };
+    // Renderer lifecycle, camera framing, and viewport resizing.
+    function setStatus(text, isError = false) {
+        if (!statusEl) return;
+        statusEl.textContent = text; statusEl.classList.toggle('error', isError); statusEl.style.display = text ? 'block' : 'none';
+    }
+    function initThree() {
+        renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, premultipliedAlpha: false });
+        renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+        renderer.setClearColor(0x000000, 0);
+        renderer.outputColorSpace = THREE.SRGBColorSpace;
+        viewport.appendChild(renderer.domElement);
+        scene = new THREE.Scene();
+        camera = new THREE.PerspectiveCamera(30, 1, 0.01, 100);
+        scene.add(new THREE.HemisphereLight(0xffffff, 0x8899bb, 2.0));
+        const light = new THREE.DirectionalLight(0xffffff, 2.2); light.position.set(1.5, 2.5, 2.0); scene.add(light);
+        resize(); new ResizeObserver(resize).observe(viewport);
+    }
+    function resize() {
+        if (!renderer || !camera) return;
+        const w = viewport.clientWidth || window.innerWidth; const h = viewport.clientHeight || window.innerHeight;
+        renderer.setSize(w, h, false); camera.aspect = w / h; camera.updateProjectionMatrix();
+    }
+    function frameCamera() {
+        if (!engine.vrm || !engine.root) return;
+        engine.root.position.set(1.002, -0.5155, 0);
+        engine.root.rotation.set(-0.1, -3.71, 0);
+        cameraTarget.set(0, 0.8077, 0);
+        camera.position.set(-0.554, 1.1299, 1.8705);
+        initialCameraZ = camera.position.distanceTo(cameraTarget);
+        camera.lookAt(cameraTarget);
+        if (engine.vrm.lookAt) engine.vrm.lookAt.target = camera;
+    }
+    // CCDIK setup and target management for interactive limb posing.
+    function initIK(vrm, skinnedMesh) {
+        if (window.ikInitialized) {
+            console.warn('[IK] Already initialized, skipping.');
+            return;
+        }
+        window.ikInitialized = true;
+        if (!vrm.humanoid || !skinnedMesh) {
+            console.warn('[IK] Missing humanoid or skinnedMesh. IK disabled.');
+            return;
+        }
+        const bones = skinnedMesh.bones || (skinnedMesh.skeleton && skinnedMesh.skeleton.bones);
+        if (!bones || bones.length === 0) return;
+        console.log('[IK] Starting simplified IK setup.');
+        const ikConfigs = [
+            { name: 'leftHand', effector: 'leftHand', lower: 'leftLowerArm', upper: 'leftUpperArm' },
+            { name: 'rightHand', effector: 'rightHand', lower: 'rightLowerArm', upper: 'rightUpperArm' },
+            { name: 'leftFoot', effector: 'leftFoot', lower: 'leftLowerLeg', upper: 'leftUpperLeg' },
+            { name: 'rightFoot', effector: 'rightFoot', lower: 'rightLowerLeg', upper: 'rightUpperLeg' }
+        ];
+        window.ikTargetRefs = {}; 
+        window.ikBoneRefs = {};
+        ikConfigs.forEach(cfg => {
+            const effectorNode = vrm.humanoid.getNormalizedBoneNode(cfg.effector);
+            const lowerNode = vrm.humanoid.getNormalizedBoneNode(cfg.lower);
+            const upperNode = vrm.humanoid.getNormalizedBoneNode(cfg.upper);
+            if (!effectorNode || !lowerNode || !upperNode) {
+                console.warn(`[IK] Missing bones for ${cfg.name}`);
+                return;
+            }
+            const targetName = effectorNode.name.replace('Normalized_', '');
+            const effectorIndex = bones.findIndex(b => b.name === targetName || b.name.includes(targetName));
+            const targetObj = new THREE.Object3D();
+            const worldPos = new THREE.Vector3();
+            effectorNode.getWorldPosition(worldPos);
+            targetObj.position.copy(worldPos);
+            const hitSphere = new THREE.Mesh(
+                new THREE.SphereGeometry(0.15, 16, 16), 
+                new THREE.MeshBasicMaterial({ visible: false })
+            );
+            targetObj.add(hitSphere);
+            scene.add(targetObj);
+            window.ikTargetRefs[cfg.name] = { targetObj, effectorNode };
+            window.ikBoneRefs[cfg.name] = {
+                effectorIndex: effectorIndex,
+                upperNode: upperNode,
+                lowerNode: lowerNode,
+                effectorNode: effectorNode
+            };
+            ikTargets[cfg.name] = targetObj;
+            console.log(`[IK] ✅ Prepared simplified chain for ${cfg.name}.`);
+        });
+        console.log(`[IK] 🎉 Simplified IK setup complete.`);
+    }
+    // Load the VRM asset and initialize its expressions and controls.
+    async function loadModel() {
+        setStatus('Loading VRM…');
+        const loader = new GLTFLoader();
+        const draco = new DRACOLoader(); draco.setDecoderPath('https://app.local/libs/draco/');
+        loader.setDRACOLoader(draco); loader.setMeshoptDecoder(MeshoptDecoder);
+        loader.register(parser => new VRMLoaderPlugin(parser));
+        try {
+            const gltf = await loader.loadAsync(MODEL_URL);
+            const vrm = gltf.userData.vrm; if (!vrm) throw new Error('Invalid VRM');
+            if (vrm.meta?.metaVersion?.startsWith('0')) VRMUtils.rotateVRM0(vrm);
+            VRMUtils.removeUnnecessaryVertices(gltf.scene); VRMUtils.removeUnnecessaryJoints(gltf.scene);
+            scene.add(vrm.scene);
+            engine.root = vrm.scene; engine.vrm = vrm;
+            engine.root.rotation.y = 0;
+            skinnedMesh = null;
+            vrm.scene.traverse((obj) => {
+                if (obj.isSkinnedMesh && !skinnedMesh) {
+                    const bones = obj.bones || (obj.skeleton && obj.skeleton.bones);
+                    if (bones && Array.isArray(bones) && bones.length > 0) {
+                        skinnedMesh = obj;
+                        if (!obj.bones && obj.skeleton) {
+                            obj.bones = obj.skeleton.bones;
+                        }
+                        console.log(`[IK] ✅ Found valid SkinnedMesh: ${obj.name || 'Unnamed'} with ${bones.length} bones.`);
+                    }
+                }
+            });
+            if (!skinnedMesh) {
+                console.warn('[IK] ❌ No valid SkinnedMesh found. IK (limb dragging) will be disabled.');
+            }
+            vrm.springBoneManager?.update(1/60); vrm.springBoneManager?.update(1/60);
+            const exprManager = vrm.expressionManager;
+            if (exprManager && exprManager.expressionMap) {
+                let exprNames = exprManager.expressionMap instanceof Map ? Array.from(exprManager.expressionMap.keys()) : Object.keys(exprManager.expressionMap);
+                for (const name of exprNames) { const lower = name.toLowerCase(); availableExpressions.add(lower); expressionNameMap.set(lower, name); }
+            }
+            ActionController.init(vrm, exprManager, expressionNameMap);
+            initIK(vrm, skinnedMesh); 
+            engine.setEmotion = (k) => {
+                if (!engine.ready || !exprManager) return;
+                const map = { happy:['happy','joy'], angry:['angry'], sad:['sad'], surprised:['surprised'], thinking:['thinking'] };
+                const list = map[k] || ['neutral']; const hit = list.find(n => availableExpressions.has(n));
+                if (hit && expressionNameMap.has(hit)) exprManager.setValue(expressionNameMap.get(hit), 0.9);
+                else if (availableExpressions.has('aa')) exprManager.setValue(expressionNameMap.get('aa'), 0.5);
+                ActionController.applyEmotionPose(k);
+            };
+            engine.blink = () => { if (exprManager && availableExpressions.has('blink')) exprManager.setValue(expressionNameMap.get('blink'), 1.0); };
+            engine.moveModel = (dx, dy) => { 
+                if (engine.root && camera) { 
+                    const dist = camera.position.distanceTo(cameraTarget);
+                    const worldHeight = 2 * dist * Math.tan(THREE.MathUtils.degToRad(camera.fov / 2));
+                    const viewportHeight = viewport.clientHeight || window.innerHeight;
+                    const worldUnitsPerPixel = worldHeight / viewportHeight;
+                    engine.root.position.x += dx * worldUnitsPerPixel; 
+                    engine.root.position.y -= dy * worldUnitsPerPixel; 
+                } 
+            };
+            engine.zoomModel = (d) => { 
+                if (camera) { 
+                    const currentDist = camera.position.distanceTo(cameraTarget);
+                    const zoomFactor = 1 - (d * 0.002);
+                    const newDist = Math.max(0.1, Math.min(currentDist * zoomFactor, initialCameraZ * 3));
+                    const dir = new THREE.Vector3().subVectors(camera.position, cameraTarget).normalize();
+                    camera.position.copy(cameraTarget).addScaledVector(dir, newDist);
+                    camera.lookAt(cameraTarget); 
+                } 
+            };
+            engine.rotateModel = (dx, dy) => { 
+                if (engine.root) { 
+                    engine.root.rotation.y += dx * 0.01; 
+                    engine.root.rotation.x = Math.max(-0.8, Math.min(0.8, engine.root.rotation.x + dy * 0.01)); 
+                } 
+            };
+            engine.resetView = () => {
+                if (engine.root) { 
+                    engine.root.position.set(1.002, -0.5155, 0);
+                    engine.root.rotation.set(-0.1, -3.71, 0);
+                }
+                cameraTarget.set(0, 0.8077, 0);
+                camera.position.set(-0.554, 1.1299, 1.8705);
+                camera.lookAt(cameraTarget);
+                ActionController.resetPose();
+            };
+            engine.ready = true; frameCamera(); setStatus('');
+        } catch (err) { console.error('[VRM] loading failed', err); setStatus('VRM Loading failed:' + err.message, true); }
+    }
+    // Pointer-driven model and inverse-kinematics interactions.
+    function updateIKTarget(event) {
+        if (!draggedTarget || !camera) {
+            console.warn('[IK Debug] updateIKTarget called but no draggedTarget or camera');
+            return;
+        }
+        console.log('[IK Debug] updateIKTarget called for:', draggedTarget);
+        const rect = viewport.getBoundingClientRect();
+        mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const planeZ = engine.root ? engine.root.position.z : 0;
+        const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -planeZ);
+        const target = new THREE.Vector3();
+        raycaster.ray.intersectPlane(plane, target);
+        if (target) {
+            draggedTarget.position.copy(target);
+            draggedTarget.updateMatrixWorld(); 
+            console.log('[IK Debug] Target position updated to:', target);
+        }
+    }
+    let isDragging = false;
+    let isRotating = false;
+    let lastMouseX = 0;
+    let lastMouseY = 0;
+    let isMouseDownOnModel = false;
+    let mouseDownPos = { x: 0, y: 0 };
+    window.addEventListener('mousedown', (e) => {
+        if (!engine.ready || !engine.visible) return;
+        if (e.shiftKey) {
+            const rect = viewport.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            raycaster.setFromCamera(mouse, camera);
+            const targets = Object.values(ikTargets);
+            const intersects = raycaster.intersectObjects(targets, true);
+            if (intersects.length > 0) {
+                draggedTarget = intersects[0].object.parent; 
+                window.isIKDragging = true;
+                e.stopPropagation();
+                e.preventDefault();
+            }
+            return; 
+        }
+        const rect = viewport.getBoundingClientRect();
+        mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+        mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+        raycaster.setFromCamera(mouse, camera);
+        const intersects = raycaster.intersectObject(engine.root, true);
+        if (intersects.length === 0) {
+            return; 
+        }
+        isMouseDownOnModel = true;
+        mouseDownPos = { x: e.clientX, y: e.clientY };
+        if (e.button === 0 && e.ctrlKey) {
+            e.preventDefault();
+            isDragging = true;
+            lastMouseX = e.clientX; 
+            lastMouseY = e.clientY;
+        }
+        else if (e.button === 2 && e.altKey) {
+            e.preventDefault();
+            isRotating = true;
+            lastMouseX = e.clientX; 
+            lastMouseY = e.clientY;
+        }
+    }, true);
+    window.addEventListener('mousemove', (e) => { 
+        if (!engine.ready || !engine.visible) return;
+        if (isIKMode && draggedTarget) {
+            e.preventDefault();
+            const rect = viewport.getBoundingClientRect();
+            mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+            mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+            const planeZ = engine.root ? engine.root.position.z : 0;
+            const plane = new THREE.Plane(new THREE.Vector3(0, 0, 1), -planeZ);
+            const target = new THREE.Vector3();
+            raycaster.setFromCamera(mouse, camera);
+            raycaster.ray.intersectPlane(plane, target);
+            if (target) {
+                draggedTarget.position.copy(target);
+                draggedTarget.updateMatrixWorld(); 
+            }
+            return;
+        }
+        if (isDragging) {
+            engine.moveModel(e.clientX - lastMouseX, e.clientY - lastMouseY);
+            lastMouseX = e.clientX; 
+            lastMouseY = e.clientY;
+        } else if (isRotating) {
+            engine.rotateModel(e.clientX - lastMouseX, e.clientY - lastMouseY);
+            lastMouseX = e.clientX; 
+            lastMouseY = e.clientY;
+        }
+    });
+    window.addEventListener('mouseup', (e) => { 
+        if (isIKMode && draggedTarget) {
+            draggedTarget = null; 
+            window.isIKDragging = false;
+            return;
+        }
+        if (isMouseDownOnModel && e.button === 0 && !e.ctrlKey && !e.altKey && !e.shiftKey) {
+            const dx = e.clientX - mouseDownPos.x;
+            const dy = e.clientY - mouseDownPos.y;
+            const distance = Math.sqrt(dx * dx + dy * dy);
+            if (distance < 5) {
+                if (typeof window.showSpeechBubble === 'function') {
+                    window.showSpeechBubble();
+                }
+            }
+        }
+        isDragging = false; 
+        isRotating = false;
+        isMouseDownOnModel = false;
+    });
+    document.addEventListener('contextmenu', (e) => {
+        if (isMouseDownOnModel && e.altKey) {
+            e.preventDefault();
+        }
+    });
+    window.addEventListener('keydown', (e) => {
+        if (e.key === 'Shift' && !isIKMode) {
+            isIKMode = true;
+            viewport.classList.add('ik-active');
+            document.getElementById('digital-human-face').style.pointerEvents = 'auto';
+            statusEl.textContent = 'IK Mode: Drag limbs';
+            statusEl.style.display = 'block';
+        }
+    });
+    window.addEventListener('keyup', (e) => {
+        if (e.key === 'Shift' && isIKMode) {
+            isIKMode = false;
+            viewport.classList.remove('ik-active');
+            document.getElementById('digital-human-face').style.pointerEvents = 'none';
+            draggedTarget = null;
+            window.isIKDragging = false;
+            statusEl.style.display = 'none';
+        }
+    });
+    // Per-frame animation, IK solving, and rendering.
+    function loop(now) {
+        requestAnimationFrame(loop);
+        const dt = Math.min((now - lastTime) / 1000, 0.1);
+        lastTime = now;
+        if (!engine.ready || !engine.visible || document.hidden) return;
+        engine.vrm.update(dt);
+        ActionController.updateIdle(dt);
+        if (engine.isTalking && engine.vrm?.humanoid) {
+            const elapsed = now - engine.talkingStartTime;
+            const mouthVal = (Math.sin(elapsed * 0.008) + 1) * 0.3; 
+            const talkExpr = availableExpressions.has('aa') ? 'aa' : (availableExpressions.has('talking') ? 'talking' : null);
+            if (talkExpr && expressionNameMap.has(talkExpr)) {
+                engine.vrm.expressionManager.setValue(expressionNameMap.get(talkExpr), mouthVal);
+            }
+            const headBone = engine.vrm.humanoid.getNormalizedBoneNode('head');
+            if (headBone && engine.talkingBaseHeadRot) {
+                const yaw = Math.sin(elapsed * 0.003) * 0.04;
+                const pitch = Math.sin(elapsed * 0.0045 + 1) * 0.03;
+                const roll = Math.sin(elapsed * 0.0025 + 2) * 0.015;
+                headBone.rotation.set(
+                    engine.talkingBaseHeadRot.x + pitch,
+                    engine.talkingBaseHeadRot.y + yaw,
+                    engine.talkingBaseHeadRot.z + roll
+                );
+            }
+        }
+        if (isIKMode && skinnedMesh && window.ikTargetRefs && window.ikBoneRefs) {
+            engine.root.updateMatrixWorld(true);
+            for (const key in window.ikTargetRefs) {
+                const { targetObj, effectorNode } = window.ikTargetRefs[key];
+                if (targetObj !== draggedTarget) {
+                    const p = new THREE.Vector3();
+                    effectorNode.getWorldPosition(p);
+                    targetObj.position.copy(p);
+                    targetObj.updateMatrixWorld(true);
+                }
+            }
+            if (draggedTarget) {
+                draggedTarget.updateMatrixWorld(true);
+                let targetKey = null;
+                for (const key in window.ikTargetRefs) {
+                    if (window.ikTargetRefs[key].targetObj === draggedTarget) {
+                        targetKey = key;
+                        break;
+                    }
+                }
+                if (targetKey && window.ikBoneRefs[targetKey]) {
+                    const boneRef = window.ikBoneRefs[targetKey];
+                    const upperNode = boneRef.upperNode;
+                    const lowerNode = boneRef.lowerNode;
+                    const effectorNode = boneRef.effectorNode;
+                    const targetPos = new THREE.Vector3();
+                    draggedTarget.getWorldPosition(targetPos);
+                    const effectorPos = new THREE.Vector3();
+                    effectorNode.getWorldPosition(effectorPos);
+                    const dx = targetPos.x - effectorPos.x;
+                    const dy = targetPos.y - effectorPos.y;
+                    const sensitivity = 0.12; 
+                    const maxDelta = 0.15; 
+                    const rotZ = Math.max(-maxDelta, Math.min(maxDelta, dx * sensitivity));
+                    const rotXUpper = Math.max(-maxDelta, Math.min(maxDelta, dy * sensitivity));
+                    const rotXLower = Math.max(-maxDelta, Math.min(maxDelta, dy * sensitivity * 0.8));
+                    upperNode.rotation.z += rotZ;
+                    upperNode.rotation.x += rotXUpper;
+                    lowerNode.rotation.x += rotXLower;
+                    upperNode.rotation.z = Math.max(-1.5, Math.min(1.5, upperNode.rotation.z));
+                    upperNode.rotation.x = Math.max(-1.0, Math.min(1.0, upperNode.rotation.x));
+                    lowerNode.rotation.x = Math.max(-2.0, Math.min(0, lowerNode.rotation.x));
+                    console.log('[IK Simple] Rotating Humanoid:', targetKey, 
+                        'Upper z:', upperNode.rotation.z.toFixed(2), 
+                        'Lower x:', lowerNode.rotation.x.toFixed(2));
+                }
+            }
+        }
+        if (bubbleVisible && engine.vrm && engine.vrm.humanoid && engine.root) {
+            const headNode = engine.vrm.humanoid.getNormalizedBoneNode('head');
+            if (headNode) {
+                const headPos = new THREE.Vector3();
+                headNode.getWorldPosition(headPos);
+                const params = {
+                    distance: 0.2,
+                    heightRatio: 1,
+                    pixelGap: 40,
+                    verticalOffset: -100,
+                    tailDirection: 'right',
+                    modelSide: 'left'
+                };
+                const dirX = params.modelSide === 'left' ? 1 : -1;
+                const sideDir = new THREE.Vector3(dirX, 0, 0).applyQuaternion(engine.root.quaternion);
+                const anchorPos = headPos.clone();
+                anchorPos.add(sideDir.multiplyScalar(params.distance)); 
+                const rootY = engine.root.position.y;
+                const headY = headPos.y;
+                anchorPos.y = rootY + (headY - rootY) * params.heightRatio;
+                anchorPos.project(camera);
+                const x = (anchorPos.x * 0.5 + 0.5) * viewport.clientWidth;
+                const y = (-anchorPos.y * 0.5 + 0.5) * viewport.clientHeight;
+                const tailClass = `tail-${params.tailDirection}`;
+                if (!bubble.classList.contains('show')) bubble.classList.add('show');
+                if (!bubble.classList.contains(tailClass)) {
+                    bubble.classList.remove('tail-left', 'tail-right', 'tail-top', 'tail-bottom');
+                    bubble.classList.add(tailClass);
+                }
+                bubble.style.left = 'auto';
+                bubble.style.right = `${viewport.clientWidth - x + params.pixelGap}px`;
+                bubble.style.top = `${y + params.verticalOffset}px`; 
+                bubble.style.bottom = 'auto';
+            }
+        }
+        renderer.render(scene, camera);
+    }
+    // Public command bridge for model actions requested by the host.
+    window.executeVRMCommand = (cmd) => {
+        console.log('[VRM Command] Executing:', cmd);
+        const exprManager = engine.vrm?.expressionManager;
+        switch (cmd.toLowerCase()) {
+            case '/jump':
+                ActionController.jump();
+                break;
+            case '/wave':
+                if (exprManager && expressionNameMap.has('happy')) {
+                    exprManager.setValue(expressionNameMap.get('happy'), 1.0);
+                }
+                ActionController.wave(); 
+                break;
+            case '/smile':
+                if (exprManager && expressionNameMap.has('happy')) 
+                    exprManager.setValue(expressionNameMap.get('happy'), 1.0);
+                setTimeout(() => ActionController.resetPose(), 3000);
+                break;
+            case '/think':
+                ActionController.applyEmotionPose('thinking');
+                break;
+            case '/blink':
+                engine.blink();
+                break;
+            case '/reset':
+                engine.resetView();
+                console.log('[VRM Command] Model reset to initial state.');
+                break;
+            case '/stand':
+                ActionController.stand();
+                console.log('[VRM Command] Model set to stand pose.');
+                break;
+            default:
+                console.warn('[VRM Command] Unknown command:', cmd);
+        }
+    };
+    window.addEventListener('keydown', (e) => {
+        if ((e.key === 'p' || e.key === 'P') && engine.ready) {
+            const state = {
+                cameraPosition: {
+                    x: Number(camera.position.x.toFixed(4)),
+                    y: Number(camera.position.y.toFixed(4)),
+                    z: Number(camera.position.z.toFixed(4))
+                },
+                cameraTarget: {
+                    x: Number(cameraTarget.x.toFixed(4)),
+                    y: Number(cameraTarget.y.toFixed(4)),
+                    z: Number(cameraTarget.z.toFixed(4))
+                },
+                rootPosition: {
+                    x: Number(engine.root.position.x.toFixed(4)),
+                    y: Number(engine.root.position.y.toFixed(4)),
+                    z: Number(engine.root.position.z.toFixed(4))
+                },
+                rootRotation: {
+                    x: Number(engine.root.rotation.x.toFixed(4)),
+                    y: Number(engine.root.rotation.y.toFixed(4)),
+                    z: Number(engine.root.rotation.z.toFixed(4))
+                }
+            };
+            console.log('%c 🌟 === Output and updating... === 🌟 ', 'background: #059669; color: white; font-size: 14px; padding: 4px;');
+            console.log(JSON.stringify(state, null, 2));
+            window.chrome.webview.postMessage({ 
+                type: 'update_vrm_params', 
+                data: state 
+            });
+        }
+    });
+    // Speech bubble content, visibility, and TTS playback state.
+    const bubble = document.getElementById('speech-bubble');
+    const bubbleText = document.getElementById('speech-bubble-text');
+    let bubbleVisible = false;
+    let isTipReading = false;
+    const tips = [
+        "💡 Controls:\n Hold Ctrl and Left Click to drag me. Hold Alt and Right Click to rotate me!",
+        "⚙️ Edit Config:\n Click Help and then Config at bottom left to visually manage all AI models!",
+        "🎤 Voice Chat:\n Select a model with audio tag. Click the mic icon to start chatting!",
+        "📸 Screenshot and Ask:\n Select a model with vl or agi tag. Click the camera icon to screenshot for AI analysis!",
+        "💾 History:\n Click the History icon to view, rename, or delete previous conversations.",
+        "🌙 Theme Toggle:\n Click Dark at bottom left of AI response area to switch between light and dark themes!",
+        "🤖 Quick Commands:\n Type /wave or /jump in the input box to make me perform actions!",
+        "👋 Hello!\n I am your AI assistant. I can connect to mainstream large models and support text, image, and voice communication.",
+        "📐 Mathematical:\n Supports LaTeX math formula rendering. Combined with a smart LLM brain, I am your capable assistant for studying mathematical theories.",
+        "⚡ TTS service:\n Supports monolingual and mixed Chinese-English reading with millisecond-level response.",
+        "👀 Tips:\n Don't keep clicking on me, focus on reading the content!",
+        "🤗 Tips:\n Long time no see, how have you been lately!",
+        "💖 Tips:\n Even though we haven't met, you are always on my mind!",
+        "🤝 Tips:\n You are my best partner, and I hope I am yours too!",
+        "🚀 Tips:\n Embrace AI, embrace the future. The future belongs to you and me!",
+        "✨ Tips:\n I am digitally constructed, but my voice and image are truly real!",
+        "🌍 Tips:\n I hope we stay together and bravely explore this world!",
+        "🧠 RAG Memory:\n The system features an integrated RAG memory module that automatically extracts, organizes, and analyzes keywords, storing them securely in a local database.",
+        "📂 First-Time Setup:\n Save your personal knowledge as *.md files in the 'Notes' folder of your working directory. Then, go to Help -> RAG Settings and click 'Rebuild Index' to let the system automatically scan and import them.",
+        "⚠️ Data Quality:\n Please ensure the 'Notes' directory contains accurate, high-quality knowledge records to prevent negatively impacting the AI's retrieval accuracy.",
+        "🔄 Auto-Management:\n After the initial index build, no manual rebuilding is needed. The system will automatically manage and incrementally add new conversations to your memory.",
+        "🛠️ Manual Rebuild:\n If you notice significant memory deviations or outdated information, you can go to Help -> RAG Settings and select 'Rebuild Index' to clear and reconstruct the memory from scratch.",
+        "🔍 Smart Retrieval:\n RAG memory is automatically referenced during daily conversations, with cited sources clearly displayed below the response. These cited snippets are not written back into the session file, preventing memory loops and data pollution.",
+        "🤖 Agent Setup:\n The system features integrated Agent capabilities. First, go to Help -> Agent to configure the allowed directories and granted permissions.",
+        "📁 Supported Formats:\n The Agent can currently read, create, and modify text files (txt/source code), Office documents (*.docx, *.pptx, *.xlsx), and PDF files.",
+        "🤝 RAG Synergy:\n The Agent works seamlessly with the RAG memory system. Explore more advanced synergies during actual use!",
+        "🌐 Web Search:\n Enable real-time internet search in Help -> Config to let the AI fetch the latest news, facts, and live data on demand!",
+        "💡 Prompt Engineering:\n Agent actions highly depend on your prompts. Please provide clear context, constraints, and step-by-step logic in your instructions.",
+        "🛡️ Security Boundary:\n The Agent strictly operates within the authorized directories and permissions. It cannot and will not exceed these security boundaries.",
+        "💾 Auto-Backup:\n When the Agent modifies an existing file, it automatically creates a '.backup' copy to prevent accidental data loss."
+    ];
+    function hideSpeechBubble() {
+        if (bubble) {
+            bubble.classList.remove('show');
+            bubbleVisible = false;
+            isTipReading = false;
+        }
+    }
+    function cleanTextForSpeech(text) {
+        if (!text) return "";
+        return text
+            .replace(/[\u{1F300}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}\u{200D}]/gu, '')
+            .replace(/\n+/g, ' ')
+            .replace(/[:：]/g, ', ')
+            .replace(/\[|\]|\(|\)/g, '')
+            .replace(/[+]/g, ' plus ')
+            .replace(/->/g, ' then ')
+            .replace(/\//g, ' slash ')
+            .replace(/\s{2,}/g, ' ')
+            .trim();
+    }
+    window.showSpeechBubble = function() {
+        if (!bubble || !bubbleText) return;
+        const randomTip = tips[Math.floor(Math.random() * tips.length)];
+        bubbleText.textContent = randomTip; 
+        bubble.classList.add('show');
+        bubbleVisible = true;
+        isTipReading = true;
+        const textToSpeak = cleanTextForSpeech(randomTip);
+        if (textToSpeak && window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage({
+                type: 'tts_request',
+                text: textToSpeak
+            });
+        }
+    };
+    let ttsAudioContext = null;
+    let ttsNextStartTime = 0;
+    let ttsSampleRate = 24000;
+    let ttsSessionId = null;
+    let ttsActiveSources = 0;
+    let ttsStreamEnded = false;
+    let ttsFinishSent = false;
+    let ttsSources = [];
+    // Streamed PCM and complete-audio playback helpers.
+    function ensureTtsAudioContext() {
+        if (!ttsAudioContext || ttsAudioContext.state === 'closed') {
+            ttsAudioContext = new (window.AudioContext || window.webkitAudioContext)();
+            ttsNextStartTime = ttsAudioContext.currentTime;
+        }
+        return ttsAudioContext;
+    }
+    function resetTtsPlaybackState() {
+        try {
+            ttsSources.forEach(s => { try { s.stop(); s.disconnect(); } catch {} });
+        } catch {}
+        ttsSources = [];
+        ttsActiveSources = 0;
+        ttsStreamEnded = false;
+        ttsFinishSent = false;
+        ttsSessionId = null;
+        ttsNextStartTime = 0;
+        if (ttsAudioContext && ttsAudioContext.state !== 'closed') {
+            ttsAudioContext.close().catch(() => {});
+        }
+        ttsAudioContext = null;
+    }
+    function notifyTtsPlaybackFinished() {
+        if (ttsFinishSent) return;
+        ttsFinishSent = true;
+        const sid = ttsSessionId;
+        if (window.chrome && window.chrome.webview) {
+            window.chrome.webview.postMessage({ type: 'tts_playback_finished', sessionId: sid });
+        }
+        if (window.vrmEngine) window.vrmEngine.stopTalking();
+        if (isTipReading) {
+            setTimeout(() => {
+                hideSpeechBubble();
+            }, 500);
+        }
+        setTimeout(() => {
+            if (ttsStreamEnded && ttsActiveSources === 0) resetTtsPlaybackState();
+        }, 100);
+    }
+    function checkTtsPlaybackFinished() {
+        if (ttsStreamEnded && ttsActiveSources === 0) notifyTtsPlaybackFinished();
+    }
+    function base64ToUint8Array(base64) {
+        const binaryString = window.atob(base64);
+        const len = binaryString.length;
+        const bytes = new Uint8Array(len);
+        for (let i = 0; i < len; i++) bytes[i] = binaryString.charCodeAt(i);
+        return bytes;
+    }
+    function enqueuePcmChunk(base64Pcm) {
+        if (!base64Pcm) return;
+        const ctx = ensureTtsAudioContext();
+        if (ctx.state === 'suspended') ctx.resume();
+        const bytes = base64ToUint8Array(base64Pcm);
+        if (bytes.length < 2) return;
+        const sampleCount = Math.floor(bytes.length / 2);
+        const int16 = new Int16Array(bytes.buffer, 0, sampleCount);
+        const float32 = new Float32Array(sampleCount);
+        for (let i = 0; i < sampleCount; i++) {
+            float32[i] = int16[i] / (int16[i] < 0 ? 0x8000 : 0x7FFF);
+        }
+        const audioBuffer = ctx.createBuffer(1, sampleCount, ttsSampleRate);
+        audioBuffer.getChannelData(0).set(float32);
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(ctx.destination);
+        if (ttsNextStartTime < ctx.currentTime) ttsNextStartTime = ctx.currentTime;
+        ttsActiveSources++;
+        ttsSources.push(source);
+        source.onended = () => {
+            ttsActiveSources = Math.max(0, ttsActiveSources - 1);
+            checkTtsPlaybackFinished();
+        };
+        source.start(ttsNextStartTime);
+        ttsNextStartTime += audioBuffer.duration;
+    }
+    async function playTtsEncodedAudio(base64Audio) {
+        if (!base64Audio) return;
+        const ctx = ensureTtsAudioContext();
+        if (ctx.state === 'suspended') await ctx.resume();
+        const bytes = base64ToUint8Array(base64Audio);
+        const audioBuffer = await ctx.decodeAudioData(bytes.buffer.slice(0));
+        const source = ctx.createBufferSource();
+        source.buffer = audioBuffer;
+        source.connect(ctx.destination);
+        ttsStreamEnded = true;
+        ttsActiveSources++;
+        ttsSources.push(source);
+        source.onended = () => {
+            ttsActiveSources = Math.max(0, ttsActiveSources - 1);
+            checkTtsPlaybackFinished();
+        };
+        source.start();
+    }
+    window.handleTtsControl = (action) => {
+        if (!action) return;
+        if (action === '__STOP__') { 
+            resetTtsPlaybackState(); 
+            if (window.vrmEngine) window.vrmEngine.stopTalking();
+            return; 
+        }
+        if (action === '__ERROR__') { 
+            console.error('[TTS] Backend error'); 
+            resetTtsPlaybackState(); 
+            if (window.vrmEngine) window.vrmEngine.stopTalking();
+            return; 
+        }
+        if (action === '__PAUSE__') {
+            if (ttsAudioContext && ttsAudioContext.state === 'running') ttsAudioContext.suspend();
+            return;
+        }
+        if (action === '__RESUME__') {
+            if (ttsAudioContext && ttsAudioContext.state === 'suspended') ttsAudioContext.resume();
+            return;
+        }
+        if (action.startsWith('__STREAM_START__:')) {
+            resetTtsPlaybackState();
+            const parts = action.split(':');
+            ttsSampleRate = parseInt(parts[1] || '24000', 10) || 24000;
+            ttsSessionId = parts[2] || null;
+            ensureTtsAudioContext();
+            ttsStreamEnded = false;
+            ttsFinishSent = false;
+            if (window.vrmEngine) window.vrmEngine.startTalking();
+            return;
+        }
+        if (action.startsWith('__PCM_CHUNK__:')) {
+            const parts = action.split(':');
+            const sid = parts[1];
+            const base64 = parts.slice(2).join(':');
+            if (sid !== ttsSessionId) return;
+            enqueuePcmChunk(base64);
+            return;
+        }
+        if (action.startsWith('__STREAM_END__:')) {
+            const sid = action.substring('__STREAM_END__:'.length);
+            if (sid !== ttsSessionId) return;
+            ttsStreamEnded = true;
+            checkTtsPlaybackFinished();
+            return;
+        }
+        if (action.startsWith('__AUDIO__:')) {
+            resetTtsPlaybackState();
+            const parts = action.split(':');
+            ttsSessionId = parts[1] || null;
+            const base64 = parts.slice(2).join(':');
+            if (window.vrmEngine) window.vrmEngine.startTalking();
+            playTtsEncodedAudio(base64).catch(err => {
+                console.error('[TTS] Failed to play encoded audio:', err);
+                notifyTtsPlaybackFinished();
+            });
+            return;
+        }
+        if (window.vrmEngine) window.vrmEngine.startTalking();
+        playTtsEncodedAudio(action).catch(err => {
+            console.error('[TTS] Failed to play audio:', err);
+        });
+    };
+    try { 
+        initThree(); 
+        requestAnimationFrame(loop); 
+        await loadModel(); 
+    } catch (err) { 
+        console.error('[VRM] failed to load model:', err); 
+        setStatus('VRM failed to load model: ' + err.message, true); 
+    }
+    // Host bridge for rendering progress and shell confirmation dialogs.
+    window.startRenderingHistory = () => {
+        const overlay = document.getElementById('render-overlay');
+        if (overlay) {
+            overlay.style.display = 'flex';
+            document.getElementById('render-text').textContent = 'Rendering history & LaTeX... Please wait.';
+        }
+    };
+    window.finishRenderingHistory = () => {
+        const overlay = document.getElementById('render-overlay');
+        if (overlay) {
+            overlay.style.display = 'none';
+        }
+    };
+        window.handleShellConfirmationRequest = (data) => {
+            const modal = document.createElement('div');
+            modal.style.cssText = 'position:fixed; top:0; left:0; width:100%; height:100%; background:rgba(0,0,0,0.6); z-index:10000; display:flex; justify-content:center; align-items:center; backdrop-filter:blur(2px);';
+            modal.innerHTML = `
+                <div style="background:#ffffff; padding:24px; border-radius:8px; max-width:550px; width:90%; color:#1F2937; box-shadow:0 10px 25px rgba(0,0,0,0.2);">
+                    <h3 style="margin-top:0; color:#EF4444; display:flex; align-items:center; gap:8px;">
+                        <span>⚠️</span> Security Warning: Shell Execution Requested
+                    </h3>
+                    <p style="font-size:14px; margin-bottom:12px;">The AI agent is requesting to execute the following PowerShell command:</p>
+                    <pre style="background:#F3F4F6; padding:12px; border-radius:4px; overflow-x:auto; font-size:12px; border:1px solid #E5E7EB; max-height:200px;">${escapeHtml(data.command)}</pre>
+                    <p style="font-size:12px; color:#6B7280; margin-top:12px;">
+                        <strong>Note:</strong> Only allow this if you trust the command and understand its consequences. The command will be terminated if it runs for more than 15 seconds.
+                    </p>
+                    <div style="display:flex; justify-content:flex-end; gap:12px; margin-top:24px;">
+                        <button id="deny-shell-${data.requestId}" style="padding:8px 16px; background:#EF4444; color:white; border:none; border-radius:4px; cursor:pointer; font-weight:600;">Deny</button>
+                        <button id="allow-shell-${data.requestId}" style="padding:8px 16px; background:#10B981; color:white; border:none; border-radius:4px; cursor:pointer; font-weight:600;">Allow Execution</button>
+                    </div>
+                </div>
+            `;
+            document.body.appendChild(modal);
+            document.getElementById(`allow-shell-${data.requestId}`).onclick = () => {
+                document.body.removeChild(modal);
+                window.chrome.webview.postMessage({ type: 'shell_confirmation_response', requestId: data.requestId, allowed: true });
+            };
+            document.getElementById(`deny-shell-${data.requestId}`).onclick = () => {
+                document.body.removeChild(modal);
+                window.chrome.webview.postMessage({ type: 'shell_confirmation_response', requestId: data.requestId, allowed: false });
+            };
+        };
+        function escapeHtml(text) {
+            const map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
+            return text.replace(/[&<>"']/g, function(m) { return map[m]; });
+        }
+    </script>
+</body>
+</html>
