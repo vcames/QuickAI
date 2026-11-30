@@ -1,4 +1,5 @@
 # QuickAI
+![QuickAI Logo](icon.ico)
 
 A local, multi-model AI desktop assistant with RAG, Agent capabilities, and VRM digital human support.
 
