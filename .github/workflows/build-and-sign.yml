@@ -1,18 +1,22 @@
-name: Build and Sign QuickAI
+name: Build QuickAI (manual)
 
 on:
-  push:
-    branches: [ "main" ]
-    tags: [ "v*" ]          # e.g. v3.38.2
-  pull_request:
-    branches: [ "main" ]
+  # Manual runs only for now. Re-enable the push/tag triggers below once
+  # SignPath has approved the project and signing is turned on by default.
+  #
+  #   push:
+  #     branches: [ "main" ]
+  #     tags: [ "v*" ]
   workflow_dispatch:
+    inputs:
+      sign:
+        description: 'Also submit the installer to SignPath (only after the project is approved)'
+        type: boolean
+        default: false
 
-# SignPath needs to read this workflow run and its artifacts.
-# contents: write is required to create the GitHub release on a tag.
 permissions:
   actions: read
-  contents: write
+  contents: read
 
 jobs:
   build-and-sign:
@@ -50,17 +54,33 @@ jobs:
           echo "version=$V" >> "$GITHUB_OUTPUT"
         shell: bash
 
-      # The artifact configuration in SignPath references a fixed file name, so every
-      # release is staged under the same name and the configuration never needs editing.
+      # Uploaded before anything optional, so a later failure cannot lose the build.
+      # Contents of the zip: the installer, the portable folder and the update feed.
+      - name: Upload build output
+        uses: actions/upload-artifact@v4
+        with:
+          name: quickai-${{ steps.ver.outputs.version }}
+          path: |
+            dist/QuickAI-Setup-*.exe
+            dist/release/
+            dist/update/
+          if-no-files-found: error
+
+      # ---------------------------------------------------------------------
+      # Signing — off by default.
+      # To enable: tick "sign" when starting the run, or change the default
+      # above to true to make it unconditional.
+      # ---------------------------------------------------------------------
+
       - name: Stage installer for signing
-        if: github.event_name != 'pull_request'
+        if: ${{ inputs.sign }}
         run: |
           mkdir -p sign-input
           cp "dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe" sign-input/QuickAI-Setup.exe
 
       - name: Upload unsigned installer
         id: upload-installer
-        if: github.event_name != 'pull_request'
+        if: ${{ inputs.sign }}
         uses: actions/upload-artifact@v4
         with:
           name: unsigned-installer
@@ -68,7 +88,7 @@ jobs:
           if-no-files-found: error
 
       - name: Submit signing request
-        if: github.event_name != 'pull_request'
+        if: ${{ inputs.sign }}
         uses: signpath/github-action-submit-signing-request@v3
         with:
           api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
@@ -80,23 +100,10 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: signed
 
-      - name: Replace the installer with the signed one
-        if: github.event_name != 'pull_request'
-        run: cp -f signed/QuickAI-Setup.exe "dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe"
-
-      - name: Upload build artifacts
+      - name: Upload signed installer
+        if: ${{ inputs.sign }}
         uses: actions/upload-artifact@v4
         with:
-          name: quickai-${{ steps.ver.outputs.version }}
-          path: |
-            dist/QuickAI-Setup-*.exe
-            dist/update/
-          if-no-files-found: warn
-
-      - name: Create GitHub release
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe
-          generate_release_notes: true
+          name: quickai-${{ steps.ver.outputs.version }}-signed
+          path: signed/
+          if-no-files-found: error
