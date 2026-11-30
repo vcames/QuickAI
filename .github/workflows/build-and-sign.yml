@@ -1,16 +1,14 @@
-name: Build QuickAI (manual)
+name: Build and Release QuickAI (manual)
 
 on:
-  # Manual runs only for now. Re-enable the push/tag triggers below once
-  # SignPath has approved the project and signing is turned on by default.
-  #
-  #   push:
-  #     branches: [ "main" ]
-  #     tags: [ "v*" ]
   workflow_dispatch:
     inputs:
+      version:
+        description: 'Version number (e.g., 3.38.2). Leave empty to use csproj version.'
+        required: false
+        type: string
       sign:
-        description: 'Also submit the installer to SignPath (only after the project is approved)'
+        description: 'Submit installer to SignPath (only enable after project is approved)'
         type: boolean
         default: false
 
@@ -19,14 +17,13 @@ permissions:
   contents: write
 
 jobs:
-  build-and-sign:
+  build-and-release:
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
         with:
-          # Required only if model.vrm or the manual are stored in Git LFS.
           lfs: true
 
       - name: Setup .NET SDK
@@ -37,25 +34,40 @@ jobs:
       - name: Setup Python 3
         uses: actions/setup-python@v5
         with:
-          python-version: '3.x'   # build_setup.sh packs the installer payload with python3
+          python-version: '3.x'
 
       - name: Make scripts executable
         run: chmod +x scripts/*.sh
+
+      # Determine version: use manual input if provided, otherwise read from csproj
+      - name: Determine version
+        id: ver
+        run: |
+          if [ -n "${{ inputs.version }}" ]; then
+            V="${{ inputs.version }}"
+            echo "✅ Using manually specified version: $V"
+          else
+            V=$(sed -n 's/.*<Version>[[:space:]]*\([^<]*\)[[:space:]]*<\/Version>.*/\1/p' QuickAI.csproj | head -n1)
+            if [ -z "$V" ]; then 
+              echo "❌ Cannot read <Version> from QuickAI.csproj" >&2
+              exit 1 
+            fi
+            echo "✅ Using csproj version: $V"
+          fi
+          
+          # Validate version format (must be X.Y.Z)
+          if ! [[ "$V" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "❌ Invalid version format: $V (expected X.Y.Z)" >&2
+            exit 1
+          fi
+          
+          echo "version=$V" >> "$GITHUB_OUTPUT"
+        shell: bash
 
       - name: Build app, installer and update package
         run: ./scripts/build_all.sh
         shell: bash
 
-      - name: Read version from csproj
-        id: ver
-        run: |
-          V=$(sed -n 's/.*<Version>[[:space:]]*\([^<]*\)[[:space:]]*<\/Version>.*/\1/p' QuickAI.csproj | head -n1)
-          if [ -z "$V" ]; then echo "cannot read <Version> from QuickAI.csproj" >&2; exit 1; fi
-          echo "version=$V" >> "$GITHUB_OUTPUT"
-        shell: bash
-
-      # Uploaded before anything optional, so a later failure cannot lose the build.
-      # Contents of the zip: the installer, the portable folder and the update feed.
       - name: Upload build output
         uses: actions/upload-artifact@v4
         with:
@@ -67,11 +79,8 @@ jobs:
           if-no-files-found: error
 
       # ---------------------------------------------------------------------
-      # Signing — off by default.
-      # To enable: tick "sign" when starting the run, or change the default
-      # above to true to make it unconditional.
+      # Signing (Optional)
       # ---------------------------------------------------------------------
-
       - name: Stage installer for signing
         if: ${{ inputs.sign }}
         run: |
@@ -100,27 +109,45 @@ jobs:
           wait-for-completion: true
           output-artifact-directory: signed
 
-      - name: Upload signed installer
-        if: ${{ inputs.sign }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: quickai-${{ steps.ver.outputs.version }}-signed
-          path: signed/
-          if-no-files-found: error
-      
-            - name: Package update directory
+      # ---------------------------------------------------------------------
+      # Prepare release assets (signed or unsigned)
+      # ---------------------------------------------------------------------
+      - name: Prepare release assets
         run: |
+          mkdir -p release-assets
+          
+          if [ "${{ inputs.sign }}" = "true" ]; then
+            cp "signed/QuickAI-Setup.exe" "release-assets/QuickAI-Setup-${{ steps.ver.outputs.version }}-signed.exe"
+            echo "✅ Using SIGNED installer for release."
+          else
+            cp "dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe" release-assets/
+            echo "⚠️ Using UNSIGNED installer for release."
+          fi
+          
           cd dist/update
-          zip -r ../quickai-update-${{ steps.ver.outputs.version }}.zip .
+          zip -r ../../release-assets/quickai-update-${{ steps.ver.outputs.version }}.zip .
+          cd ../..
         shell: bash
 
+      # ---------------------------------------------------------------------
+      # Create GitHub Release
+      # ---------------------------------------------------------------------
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.ver.outputs.version }}
           name: QuickAI v${{ steps.ver.outputs.version }}
+          body: |
+            ## QuickAI v${{ steps.ver.outputs.version }}
+            
+            ${{ inputs.sign && '✅ **This release includes a code-signed installer.**' || '⚠️ **This is an unsigned test build.**' }}
+            
+            ### Assets
+            - **Installer**: `QuickAI-Setup-${{ steps.ver.outputs.version }}.exe`
+            - **Update Package**: `quickai-update-${{ steps.ver.outputs.version }}.zip`
           files: |
-            dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe
-            dist/quickai-update-${{ steps.ver.outputs.version }}.zip
+            release-assets/*
+          draft: false
+          prerelease: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
