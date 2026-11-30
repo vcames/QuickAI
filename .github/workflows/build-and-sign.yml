@@ -3,18 +3,27 @@ name: Build and Sign QuickAI
 on:
   push:
     branches: [ "main" ]
-    tags: [ "v*" ] # Trigger when pushing tags like v3.38.2
+    tags: [ "v*" ]          # e.g. v3.38.2
   pull_request:
     branches: [ "main" ]
-  workflow_dispatch: # Allow manual trigger from GitHub web UI
+  workflow_dispatch:
+
+# SignPath needs to read this workflow run and its artifacts.
+# contents: write is required to create the GitHub release on a tag.
+permissions:
+  actions: read
+  contents: write
 
 jobs:
   build-and-sign:
-    runs-on: ubuntu-latest # Use Linux runner for faster cross-compilation
-    
+    runs-on: ubuntu-latest
+
     steps:
-      - name: Checkout code
+      - name: Checkout
         uses: actions/checkout@v4
+        with:
+          # Required only if model.vrm or the manual are stored in Git LFS.
+          lfs: true
 
       - name: Setup .NET SDK
         uses: actions/setup-dotnet@v4
@@ -24,77 +33,70 @@ jobs:
       - name: Setup Python 3
         uses: actions/setup-python@v5
         with:
-          python-version: '3.x' # Required by build_setup.sh to pack installer payload
+          python-version: '3.x'   # build_setup.sh packs the installer payload with python3
 
       - name: Make scripts executable
         run: chmod +x scripts/*.sh
 
-      - name: Run build_all.sh
+      - name: Build app, installer and update package
         run: ./scripts/build_all.sh
         shell: bash
 
-      - name: Extract version from csproj
-        id: get_version
+      - name: Read version from csproj
+        id: ver
         run: |
-          VERSION=$(sed -n 's/.*<Version>[[:space:]]*\([^<]*\)[[:space:]]*<\/Version>.*/\1/p' QuickAI.csproj | head -n1)
-          echo "version=$VERSION" >> $GITHUB_OUTPUT
-          echo "setup_exe_name=QuickAI-Setup-$VERSION.exe" >> $GITHUB_OUTPUT
+          V=$(sed -n 's/.*<Version>[[:space:]]*\([^<]*\)[[:space:]]*<\/Version>.*/\1/p' QuickAI.csproj | head -n1)
+          if [ -z "$V" ]; then echo "cannot read <Version> from QuickAI.csproj" >&2; exit 1; fi
+          echo "version=$V" >> "$GITHUB_OUTPUT"
         shell: bash
 
-      # --- SignPath Integration Starts ---
-      
-      - name: Upload Unsigned Setup to GitHub Artifacts
-        id: upload-unsigned
-        if: github.event_name != 'pull_request' # Skip signing for PRs
-        uses: actions/upload-artifact@v4
-        with:
-          name: unsigned-setup
-          path: dist/${{ steps.get_version.outputs.setup_exe_name }}
-
-      - name: Sign Setup Executable with SignPath
+      # The artifact configuration in SignPath references a fixed file name, so every
+      # release is staged under the same name and the configuration never needs editing.
+      - name: Stage installer for signing
         if: github.event_name != 'pull_request'
-        uses: signpath/github-action@v1
-        with:
-          # Read sensitive credentials from GitHub Secrets
-          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
-          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
-          
-          # These slugs must match exactly what you configure in SignPath web UI
-          project-slug: QuickAI
-          signing-policy-slug: test-signing # Free Foundation plan typically uses test-signing or release-signing
-          artifact-configuration-slug: setup-exe # Artifact configuration name created in SignPath
-          
-          # Pass the artifact ID from the previous upload step
-          github-artifact-id: ${{ steps.upload-unsigned.outputs.artifact-id }}
-          wait-for-completion: true
+        run: |
+          mkdir -p sign-input
+          cp "dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe" sign-input/QuickAI-Setup.exe
 
-      # --- SignPath Integration Ends ---
-
-      - name: Upload All Build Artifacts
+      - name: Upload unsigned installer
+        id: upload-installer
+        if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: QuickAI-Full-Build-${{ steps.get_version.outputs.version }}
-          path: |
-            dist/release/
-            dist/update/
-            # Note: The signed setup exe will be automatically uploaded as a separate artifact by SignPath action
-            # If you want to bundle everything together, add a step to download the signed artifact here
+          name: unsigned-installer
+          path: sign-input/
+          if-no-files-found: error
 
-      # --- Optional: Auto-create GitHub Release on tag push ---
-      - name: Download Signed Setup
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: actions/download-artifact@v4
+      - name: Submit signing request
+        if: github.event_name != 'pull_request'
+        uses: signpath/github-action-submit-signing-request@v3
         with:
-          name: unsigned-setup-signed # SignPath appends -signed to the original artifact name
-          path: signed-dist
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORG_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIG_SLUG }}
+          github-artifact-id: ${{ steps.upload-installer.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed
 
-      - name: Create GitHub Release
+      - name: Replace the installer with the signed one
+        if: github.event_name != 'pull_request'
+        run: cp -f signed/QuickAI-Setup.exe "dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: quickai-${{ steps.ver.outputs.version }}
+          path: |
+            dist/QuickAI-Setup-*.exe
+            dist/update/
+          if-no-files-found: warn
+
+      - name: Create GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v1
+        uses: softprops/action-gh-release@v2
         with:
           files: |
-            signed-dist/*.exe
-            # You can also write a script to zip the update folder and include it here
+            dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe
           generate_release_notes: true
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
