@@ -16,7 +16,7 @@ on:
 
 permissions:
   actions: read
-  contents: read
+  contents: write
 
 jobs:
   build-and-sign:
@@ -107,3 +107,20 @@ jobs:
           name: quickai-${{ steps.ver.outputs.version }}-signed
           path: signed/
           if-no-files-found: error
+      
+            - name: Package update directory
+        run: |
+          cd dist/update
+          zip -r ../quickai-update-${{ steps.ver.outputs.version }}.zip .
+        shell: bash
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ steps.ver.outputs.version }}
+          name: QuickAI v${{ steps.ver.outputs.version }}
+          files: |
+            dist/QuickAI-Setup-${{ steps.ver.outputs.version }}.exe
+            dist/quickai-update-${{ steps.ver.outputs.version }}.zip
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
