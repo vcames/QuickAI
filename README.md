@@ -91,3 +91,5 @@ This project includes a GitHub Actions workflow (`.github/workflows/build-and-si
 ![Screenshot](Screenshots/s2.png)
 ![Screenshot](Screenshots/s3.png)
 ![Screenshot](Screenshots/s4.png)
+![Screenshot](Screenshots/s5.png)
+![Screenshot](Screenshots/s6.png)
